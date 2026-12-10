@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>banana-relight-card · 单图 G-Buffer 裸眼 3D 物理打光台</title>
+    <link rel="stylesheet" href="./studio.css" />
+  </head>
+  <body>
+    <div class="ambient-bg" id="ambientBg"></div>
+
+    <!-- Top-Left Brand Header -->
+    <header class="brand-header">
+      <div class="brand-badge">
+        <span class="pulse-dot"></span>
+        <span>GEMINI NANO BANANA 3 · ZERO-DEP WEBGL</span>
+      </div>
+      <h1>单图 G-Buffer 裸眼 3D 物理打光台</h1>
+      <p class="subtitle">
+        Gemini Nano Banana 3 单张 2×2 同步输出 RGB / Depth / Normal / Mask · 零引擎依赖 POM 视差 + GGX 金属反光 + 360° 全息闪卡
+      </p>
+    </header>
+
+    <!-- Top-Center Card Selector -->
+    <nav class="card-bar" id="cardBar" aria-label="切换卡牌"></nav>
+
+    <!-- Main Stage -->
+    <main class="stage-shell" id="dropZone">
+      <div class="stage-card-wrap">
+        <div class="status-pill" id="statusPill">
+          <span class="status-dot"></span>
+          <span id="statusText">3D RELIT HOLO · POM 32+6 · GGX PBR</span>
+        </div>
+
+        <relight-card
+          id="heroCard"
+          src="../assets/draco/gbuffer_2x2.png"
+          depth="0.074"
+          normal-scale="1.35"
+          light-intensity="1.44"
+          metallic="0.96"
+          shadow="0.60"
+          foil="0.88"
+          foil-mode="prism"
+          tilt-max="28"
+          reveal="1"
+        ></relight-card>
+
+        <div class="stage-hints">
+          <span class="hint-tag">拖拽 360° 自由旋转（可转卡背）· 双击复原</span>
+          <span class="hint-tag">支持拖入任意 Gemini Nano Banana 3 2×2 G-Buffer 图</span>
+        </div>
+      </div>
+
+      <!-- Drop Overlay -->
+      <div class="drop-overlay hidden" id="dropOverlay">
+        <div class="drop-box">
+          <div class="drop-icon">❖</div>
+          <div class="drop-title">松开加载 2×2 G-Buffer 闪卡</div>
+          <div class="drop-sub">将自动执行浏览器端边缘防撕裂高度平滑并实时渲染</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Floating Action Dock -->
+    <nav class="bottom-dock" aria-label="演示与通道切换">
+      <button class="dock-btn viral-btn" id="playViralBtn" title="重播：前 1.5s 死板 2D 平面 → 扫光瞬间觉醒 3D 全息闪卡">
+        ✦ 2D→3D 觉醒演示
+      </button>
+      <div class="dock-sep"></div>
+      <div class="dock-group" id="debugGroup">
+        <button class="dock-btn active" data-debug="final">3D 闪卡</button>
+        <button class="dock-btn" data-debug="albedo">2D 原图</button>
+        <button class="dock-btn" data-debug="clay">白模打光</button>
+        <button class="dock-btn" data-debug="quad">2×2 原表</button>
+        <button class="dock-btn" data-debug="depth">Depth</button>
+        <button class="dock-btn" data-debug="normal">Normal</button>
+        <button class="dock-btn" data-debug="mask">Mask</button>
+      </div>
+      <div class="dock-sep"></div>
+      <div class="dock-group">
+        <button class="dock-btn" id="flipBackBtn" title="翻转查看鎏金全息卡背">翻转卡背</button>
+        <button class="dock-btn" id="turntableBtn" title="360° 匀速自转展示正反两面与立体厚度">360° 自转</button>
+        <button class="dock-btn" id="autoFloatBtn" title="悬浮大角度微摆">微摆</button>
+      </div>
+      <div class="dock-sep"></div>
+      <button class="dock-btn accent-btn" id="exportBtn">一键导出 &lt;relight-card&gt;</button>
+    </nav>
+
+    <!-- Right Physical Relight Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="inspector-head">
+        <div>
+          <div class="kicker">PHYSICAL RELIGHT STUDIO</div>
+          <div class="panel-title">打光台 &amp; Shader 参数</div>
+        </div>
+        <button class="icon-btn" id="toggleInspector" title="收起/展开">▾</button>
+      </div>
+
+      <div class="inspector-body" id="inspectorBody">
+        <!-- G-Buffer 2x2 Mini Preview + Prompt & Upload -->
+        <section class="panel-sec">
+          <div class="sec-head">
+            <span class="sec-title">G-BUFFER 2×2 资产</span>
+            <button class="text-link" id="openPromptBtn">复制 Prompt 咒语</button>
+          </div>
+          <div class="gbuf-preview-row">
+            <div class="gbuf-thumb" id="gbufThumbWrap" title="点击切换到 2×2 原表视图">
+              <img id="gbufThumbImg" src="../assets/draco/gbuffer_2x2.png" alt="2x2 G-Buffer Preview" />
+              <span class="q-tag tl">RGB</span>
+              <span class="q-tag tr">DEPTH</span>
+              <span class="q-tag bl">NORMAL</span>
+              <span class="q-tag br">MASK</span>
+            </div>
+            <div class="gbuf-meta">
+              <div class="meta-badge" id="cardOriginBadge">Gemini Nano Banana 3 原生 2×2</div>
+              <p class="meta-desc" id="cardMetaDesc">像素级对齐 · 边缘防撕裂已平滑</p>
+              <label class="upload-mini-btn">
+                <span>＋ 导入 2×2 图</span>
+                <input type="file" id="fileInput" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dynamic Spotlight Rig -->
+        <section class="panel-sec">
+          <div class="sec-head">
+            <span class="sec-title">实时聚光灯控台</span>
+            <div class="seg-mini" id="lightModeGroup">
+              <button class="seg-btn active" data-lmode="follow">跟随指针</button>
+              <button class="seg-btn" data-lmode="orbit">环绕扫光</button>
+              <button class="seg-btn" data-lmode="manual">手动定位</button>
+            </div>
+          </div>
+          <div class="light-rig-row">
+            <div class="light-pad" id="lightPad" title="拖动调整动态聚光灯位置">
+              <div class="light-crosshair"></div>
+              <div class="light-orb" id="lightOrb"></div>
+            </div>
+            <div class="light-swatches" id="lightSwatches">
+              <button class="swatch active" data-key="#fff5e0" data-rim="#5cd6ff" title="圣辉暖金 + 冰蓝轮廓">
+                <span style="background:linear-gradient(135deg,#ffe7b3,#4dd2ff)"></span>
+                <small>圣辉冰蓝</small>
+              </button>
+              <button class="swatch" data-key="#ffd2a6" data-rim="#ff5533" title="熔岩烈焰 + 炽金高光">
+                <span style="background:linear-gradient(135deg,#ffd099,#ff4d2e)"></span>
+                <small>熔岩炽金</small>
+              </button>
+              <button class="swatch" data-key="#e6f2ff" data-rim="#c06bff" title="星穹冷银 + 霓虹紫边">
+                <span style="background:linear-gradient(135deg,#e6f3ff,#bd66ff)"></span>
+                <small>霓虹星穹</small>
+              </button>
+              <button class="swatch" data-key="#ffffff" data-rim="#d8e6ff" title="中性博物馆棚拍">
+                <span style="background:linear-gradient(135deg,#ffffff,#a8c2e8)"></span>
+                <small>棚拍纯白</small>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Holographic Foil Selector -->
+        <section class="panel-sec">
+          <div class="sec-title">全息镭射镀膜工艺</div>
+          <div class="foil-grid" id="foilGrid">
+            <button class="foil-btn active" data-foil="prism">幻彩全息</button>
+            <button class="foil-btn" data-foil="cosmos">星尘碎闪</button>
+            <button class="foil-btn" data-foil="gold">鎏金浮雕</button>
+            <button class="foil-btn" data-foil="pbr">纯物理打光</button>
+          </div>
+        </section>
+
+        <!-- Core Shader Sliders -->
+        <section class="panel-sec sliders-sec">
+          <div class="slider-row">
+            <div class="slider-top"><span>裸眼 3D 纵深 (POM Depth)</span><b id="valDepth">0.072</b></div>
+            <input type="range" id="slDepth" min="0" max="0.13" step="0.002" value="0.072" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>法线立体凹凸 (Normal Relief)</span><b id="valNormal">1.32</b></div>
+            <input type="range" id="slNormal" min="0" max="2.2" step="0.02" value="1.32" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>聚光灯强度 (Spotlight Power)</span><b id="valLight">1.42</b></div>
+            <input type="range" id="slLight" min="0.2" max="2.4" step="0.02" value="1.42" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>金属盔甲高光 (Metallic GGX)</span><b id="valMetal">0.92</b></div>
+            <input type="range" id="slMetal" min="0" max="1.5" step="0.02" value="0.92" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>全息镭射镀膜 (Holo Foil)</span><b id="valFoil">0.88</b></div>
+            <input type="range" id="slFoil" min="0" max="1.5" step="0.02" value="0.88" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>浮雕自阴影 (Relief Shadow)</span><b id="valShadow">0.60</b></div>
+            <input type="range" id="slShadow" min="0" max="1.0" step="0.02" value="0.60" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>悬停倾角幅度 (Hover Tilt)</span><b id="valTilt">28°</b></div>
+            <input type="range" id="slTilt" min="10" max="45" step="1" value="28" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>2D ↔ 3D 觉醒混合 (Reveal)</span><b id="valReveal">100%</b></div>
+            <input type="range" id="slReveal" min="0" max="1" step="0.01" value="1" />
+          </div>
+        </section>
+
+        <!-- Gyro + Reset -->
+        <section class="panel-sec row-actions">
+          <button class="ghost-btn" id="gyroBtn">📱 开启手机陀螺仪</button>
+          <button class="ghost-btn" id="resetBtn">↺ 恢复默认参数</button>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Export <relight-card> Modal -->
+    <div class="modal-backdrop hidden" id="exportModal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h3>一键导出 &lt;relight-card&gt; 零依赖 Web 组件</h3>
+            <p>已同步当前打光台全部 POM / GGX / 全息参数，可直接嵌入任意网页或下载单文件离线版</p>
+          </div>
+          <button class="icon-btn" data-close="exportModal">✕</button>
+        </div>
+
+        <div class="code-box-head">
+          <span>HTML 嵌入式代码片段</span>
+          <button class="mini-copy-btn" id="copySnippetBtn">复制代码</button>
+        </div>
+        <pre class="code-block"><code id="exportSnippet"></code></pre>
+
+        <div class="modal-actions">
+          <button class="primary-btn" id="downloadStandaloneBtn">⬇ 下载单文件独立闪卡 (.html)</button>
+          <button class="secondary-btn" id="downloadComponentBtn">⬇ 下载零依赖组件 (relight-card.js)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gemini Nano Banana 3 Prompt Modal -->
+    <div class="modal-backdrop hidden" id="promptModal">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h3>Gemini Nano Banana 3 · 单图 2×2 像素对齐 G-Buffer 咒语</h3>
+            <p>一句话生成 RGB + Metric Depth + 3D Normal + Subject Mask，生成后直接拖入本页面即可 3D 打光</p>
+          </div>
+          <button class="icon-btn" data-close="promptModal">✕</button>
+        </div>
+
+        <div class="prompt-tabs" id="promptTabs">
+          <button class="tab-btn active" data-ptab="img2gb">图生 2×2 G-Buffer（已有角色卡牌）</button>
+          <button class="tab-btn" data-ptab="txt2gb">文生 2×2 G-Buffer（零基础一键出卡）</button>
+        </div>
+
+        <div class="code-box-head">
+          <span id="promptLabel">配合参考原图发送给 Gemini Nano Banana 3 (2:3 竖图)</span>
+          <button class="mini-copy-btn" id="copyPromptBtn">一键复制咒语</button>
+        </div>
+        <pre class="code-block prompt-block"><code id="promptText"></code></pre>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+
+    <script type="module" src="./studio.js"></script>
+  </body>
+</html>
