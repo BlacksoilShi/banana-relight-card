@@ -894,24 +894,45 @@ input[type="range"]::-webkit-slider-thumb {
   display: none !important;
 }
 
+body.is-embed .brand-header {
+  display: none;
+}
+
+body.is-embed .card-bar {
+  left: calc(50% - 150px);
+}
+
 @media (max-width: 1280px) {
   .brand-header { max-width: 240px; }
-  .brand-header h1 { font-size: 16px; }
+  .brand-header h1 { font-size: 15px; white-space: nowrap; }
   .subtitle { display: none; }
-  .card-bar { left: calc(50% - 60px); }
+  .inspector { width: 292px; }
+  .stage-shell { padding: 70px 318px 104px 18px; }
+  .card-bar { left: calc((100vw - 318px) / 2); }
   .chip-tag { display: none; }
+  .bottom-dock {
+    left: 16px;
+    right: 320px;
+    transform: none;
+    max-width: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .dock-sep { display: none; }
 }
 
 @media (max-width: 960px) {
   .brand-header { max-width: 200px; }
-  .card-bar { top: 68px; left: 50%; }
-  .stage-shell { padding: 112px 16px 96px 16px; }
-  .bottom-dock { left: 50%; max-width: 94vw; }
+  .card-bar { top: 14px; left: 50%; }
+  .stage-shell { padding: 76px 16px 110px 16px; }
+  .bottom-dock { left: 12px; right: 12px; bottom: 12px; }
   .inspector {
     top: auto;
-    bottom: 76px;
+    bottom: 84px;
     right: 12px;
     width: min(310px, calc(100vw - 24px));
-    max-height: 55vh;
+    max-height: 50vh;
   }
 }
