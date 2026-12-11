@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>banana-relight-card · Single-Image G-Buffer 3D Relight Studio</title>
-    <link rel="stylesheet" href="./studio.css?v=20261211c" />
+    <link rel="stylesheet" href="./studio.css?v=20261211h" />
   </head>
   <body>
     <div class="ambient-bg" id="ambientBg"></div>
@@ -36,7 +36,7 @@
       <div class="stage-card-wrap">
         <div class="status-pill" id="statusPill">
           <span class="status-dot"></span>
-          <span id="statusText">3D RELIT HOLO · POM 32+6 · GGX PBR</span>
+          <span id="statusText">3D RELIT HOLO · POM 24+5 · GGX PBR</span>
         </div>
 
         <relight-card
@@ -44,18 +44,19 @@
           src="../assets/draco/gbuffer_2x2.png"
           back-style="gemini"
           depth="0.074"
-          normal-scale="1.35"
-          light-intensity="1.44"
-          metallic="0.96"
-          shadow="0.60"
-          foil="0.88"
+          normal-scale="1.32"
+          light-intensity="1.10"
+          metallic="0.84"
+          shadow="0.62"
+          foil="0.74"
+          etch="0"
           foil-mode="prism"
           tilt-max="28"
           reveal="1"
         ></relight-card>
 
         <div class="stage-hints">
-          <span class="hint-tag" data-i18n="hintDrag">拖拽 360° 自由旋转（可转卡背）· 双击复原</span>
+          <span class="hint-tag" data-i18n="hintDrag">拖拽 360° 自由旋转 · 按住 Alt 微距放大 · 双击复原</span>
           <span class="hint-tag" data-i18n="hintDrop">支持拖入任意 Gemini Nano Banana 3 2×2 G-Buffer 图</span>
         </div>
       </div>
@@ -78,6 +79,7 @@
       <div class="dock-sep"></div>
       <div class="dock-group" id="debugGroup">
         <button class="dock-btn active" data-debug="final" data-i18n="dbgFinal">3D 闪卡</button>
+        <button class="dock-btn" data-debug="compare" data-i18n="dbgCompare">◐ 分屏对比</button>
         <button class="dock-btn" data-debug="albedo" data-i18n="dbgAlbedo">2D 原图</button>
         <button class="dock-btn" data-debug="clay" data-i18n="dbgClay">白模打光</button>
         <button class="dock-btn" data-debug="quad" data-i18n="dbgQuad">2×2 原表</button>
@@ -94,6 +96,7 @@
         </button>
         <button class="dock-btn" id="turntableBtn" data-i18n="btnTurntable">360° 自转</button>
         <button class="dock-btn" id="autoFloatBtn" data-i18n="btnFloat">微摆</button>
+        <button class="dock-btn" id="loupeBtn" data-i18n="btnLoupe">🔍 微距</button>
       </div>
       <div class="dock-sep"></div>
       <button class="dock-btn accent-btn" id="exportBtn" data-i18n="btnExport">一键导出 &lt;relight-card&gt;</button>
@@ -118,7 +121,7 @@
           </div>
           <div class="gbuf-preview-row">
             <div class="gbuf-thumb" id="gbufThumbWrap" title="Toggle 2x2 Sheet View">
-              <img id="gbufThumbImg" src="../assets/draco/gbuffer_2x2.png" alt="2x2 G-Buffer Preview" />
+              <img id="gbufThumbImg" src="../assets/draco/gbuffer_2x2.png" alt="2x2 G-Buffer Preview" decoding="async" />
               <span class="q-tag tl">RGB</span>
               <span class="q-tag tr">DEPTH</span>
               <span class="q-tag bl">NORMAL</span>
@@ -199,12 +202,22 @@
 
         <!-- Holographic Foil Selector -->
         <section class="panel-sec">
-          <div class="sec-title" data-i18n="secFoil">全息镭射镀膜工艺</div>
+          <div class="sec-head">
+            <span class="sec-title" data-i18n="secFoil">全息镭射镀膜工艺</span>
+          </div>
           <div class="foil-grid" id="foilGrid">
             <button class="foil-btn active" data-foil="prism" data-i18n="foilPrism">幻彩全息</button>
+            <button class="foil-btn" data-foil="etch" data-i18n="foilEtch">SAR 纹理闪</button>
             <button class="foil-btn" data-foil="cosmos" data-i18n="foilCosmos">星尘碎闪</button>
             <button class="foil-btn" data-foil="gold" data-i18n="foilGold">鎏金浮雕</button>
             <button class="foil-btn" data-foil="pbr" data-i18n="foilPbr">纯物理打光</button>
+          </div>
+          <div class="sec-subrow">
+            <span class="sec-subtitle" data-i18n="secRenderStyle">打光着色风格</span>
+            <div class="seg-mini" id="renderStyleGroup">
+              <button class="seg-btn active" data-rstyle="dramatic" data-i18n="rDramatic">暗黑鎏金</button>
+              <button class="seg-btn" data-rstyle="fineart" data-i18n="rFineart">清透原画</button>
+            </div>
           </div>
         </section>
 
@@ -215,24 +228,28 @@
             <input type="range" id="slDepth" min="0" max="0.13" step="0.002" value="0.074" />
           </div>
           <div class="slider-row">
-            <div class="slider-top"><span data-i18n="slNormal">法线立体凹凸 (Normal Relief)</span><b id="valNormal">1.35</b></div>
-            <input type="range" id="slNormal" min="0" max="2.2" step="0.02" value="1.35" />
+            <div class="slider-top"><span data-i18n="slNormal">法线立体凹凸 (Normal Relief)</span><b id="valNormal">1.32</b></div>
+            <input type="range" id="slNormal" min="0" max="2.2" step="0.02" value="1.32" />
           </div>
           <div class="slider-row">
-            <div class="slider-top"><span data-i18n="slLight">聚光灯强度 (Spotlight)</span><b id="valLight">1.44</b></div>
-            <input type="range" id="slLight" min="0.2" max="2.4" step="0.02" value="1.44" />
+            <div class="slider-top"><span data-i18n="slLight">聚光灯强度 (Spotlight)</span><b id="valLight">1.10</b></div>
+            <input type="range" id="slLight" min="0.2" max="2.2" step="0.02" value="1.10" />
           </div>
           <div class="slider-row">
-            <div class="slider-top"><span data-i18n="slMetal">金属盔甲高光 (Metallic GGX)</span><b id="valMetal">0.96</b></div>
-            <input type="range" id="slMetal" min="0" max="1.5" step="0.02" value="0.96" />
+            <div class="slider-top"><span data-i18n="slMetal">金属棱脊高光 (Metallic GGX)</span><b id="valMetal">0.84</b></div>
+            <input type="range" id="slMetal" min="0" max="1.5" step="0.02" value="0.84" />
           </div>
           <div class="slider-row">
-            <div class="slider-top"><span data-i18n="slFoil">全息镭射镀膜 (Holo Foil)</span><b id="valFoil">0.88</b></div>
-            <input type="range" id="slFoil" min="0" max="1.5" step="0.02" value="0.88" />
+            <div class="slider-top"><span data-i18n="slFoil">全息镭射镀膜 (Holo Foil)</span><b id="valFoil">0.74</b></div>
+            <input type="range" id="slFoil" min="0" max="1.5" step="0.02" value="0.74" />
           </div>
           <div class="slider-row">
-            <div class="slider-top"><span data-i18n="slShadow">浮雕自阴影 (Relief Shadow)</span><b id="valShadow">0.60</b></div>
-            <input type="range" id="slShadow" min="0" max="1.0" step="0.02" value="0.60" />
+            <div class="slider-top"><span data-i18n="slEtch">微蚀刻肌理 (SAR Micro-Etch)</span><b id="valEtch">0.00</b></div>
+            <input type="range" id="slEtch" min="0" max="1.2" step="0.02" value="0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span data-i18n="slShadow">浮雕自阴影 (Relief Shadow)</span><b id="valShadow">0.62</b></div>
+            <input type="range" id="slShadow" min="0" max="1.0" step="0.02" value="0.62" />
           </div>
           <div class="slider-row">
             <div class="slider-top"><span data-i18n="slTilt">悬停倾角幅度 (Hover Tilt)</span><b id="valTilt">28°</b></div>
@@ -302,6 +319,6 @@
 
     <div class="toast hidden" id="toast"></div>
 
-    <script type="module" src="./studio.js?v=20261211c"></script>
+    <script type="module" src="./studio.js?v=20261211h"></script>
   </body>
 </html>

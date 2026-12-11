@@ -1,4 +1,4 @@
-import '../src/relight-card.js?v=20261211b';
+import '../src/relight-card.js?v=20261211h';
 
 if (new URLSearchParams(location.search).get('embed') === '1') {
   document.body.classList.add('is-embed');
@@ -9,12 +9,13 @@ const I18N = {
     pageTitle: 'banana-relight-card · 单图 G-Buffer 裸眼 3D 物理打光台',
     title: '单图 G-Buffer 裸眼 3D 物理打光台',
     subtitle: 'Gemini Nano Banana 3 单张 2×2 同步输出 RGB / Depth / Normal / Mask · 零引擎依赖 POM 视差 + GGX 金属反光 + 360° 全息闪卡',
-    hintDrag: '拖拽 360° 自由旋转（可转卡背）· 双击复原',
+    hintDrag: '拖拽 360° 自由旋转 · 按住 Alt 微距放大 · 双击复原',
     hintDrop: '支持拖入任意 Gemini Nano Banana 3 2×2 G-Buffer 图',
     dropTitle: '松开加载 2×2 G-Buffer 闪卡',
     dropSub: '将自动执行浏览器端边缘防撕裂高度平滑并实时渲染',
     btnViral: '✦ 2D→3D 觉醒演示',
     dbgFinal: '3D 闪卡',
+    dbgCompare: '◐ 分屏对比',
     dbgAlbedo: '2D 原图',
     dbgClay: '白模打光',
     dbgQuad: '2×2 原表',
@@ -25,6 +26,7 @@ const I18N = {
     dockBackPrefix: '卡背',
     btnTurntable: '360° 自转',
     btnFloat: '微摆',
+    btnLoupe: '🔍 微距',
     btnExport: '一键导出 <relight-card>',
     panelTitle: '打光台 & Shader 参数',
     secGbuf: 'G-BUFFER 2×2 资产',
@@ -46,14 +48,19 @@ const I18N = {
     swStudio: '棚拍纯白',
     secFoil: '全息镭射镀膜工艺',
     foilPrism: '幻彩全息',
+    foilEtch: 'SAR 纹理闪',
     foilCosmos: '星尘碎闪',
     foilGold: '鎏金浮雕',
     foilPbr: '纯物理打光',
+    secRenderStyle: '打光着色风格',
+    rDramatic: '暗黑鎏金',
+    rFineart: '清透原画',
     slDepth: '裸眼 3D 纵深 (POM Depth)',
     slNormal: '法线立体凹凸 (Normal Relief)',
     slLight: '聚光灯强度 (Spotlight)',
-    slMetal: '金属盔甲高光 (Metallic GGX)',
+    slMetal: '金属棱脊高光 (Metallic GGX)',
     slFoil: '全息镭射镀膜 (Holo Foil)',
+    slEtch: '微蚀刻肌理 (SAR Micro-Etch)',
     slShadow: '浮雕自阴影 (Relief Shadow)',
     slTilt: '悬停倾角幅度 (Hover Tilt)',
     slReveal: '2D ↔ 3D 觉醒混合 (Reveal)',
@@ -73,11 +80,15 @@ const I18N = {
     prLblTxt: '无需原图，直接发送给 Gemini Nano Banana 3 一步生成 2×2 闪卡 G-Buffer (2:3 竖图)',
     btnCopyPrompt: '一键复制咒语',
     stFlat: 'FLAT 2D CARD · 未开启立体打光',
-    stFinal: '3D RELIT HOLO · POM 32+6 · GGX PBR',
+    stLoading: '正在加载 2×2 G-BUFFER…',
+    stFinal: '3D RELIT HOLO · POM 24+5 · GGX PBR',
+    stCompare: '2D ∣ 3D LIVE SPLIT · 移动光标实时对比平面与立体打光',
     stClay: 'CLAY SCULPT RELIGHT · 纯法线+浮雕阴影验真',
     stViralHold: 'FLAT 2D CARD · 死板平面卡牌 (1.5s 后觉醒)',
     stViralAwake: '✦ 3D 实体闪卡已觉醒 · POM 裸眼立体 + 金属反光 + 全息流光',
     tBackSwitched: (name) => `已切换卡背：${name}`,
+    tLoupeOn: '已开启 2.4× 藏家微距放大镜（移动光标检视微蚀刻纹）',
+    tLoupeOff: '已关闭微距放大镜',
     tResetView: '已复原正面视角',
     tResetAll: '已恢复默认视角与打光参数',
     tGyroOk: '已开启陀螺仪倾斜联动',
@@ -85,6 +96,8 @@ const I18N = {
     tGyroUnsupported: '当前浏览器不支持陀螺仪，请用鼠标体验',
     tUploadBad: '请上传 PNG / JPG / WebP 格式的 2×2 G-Buffer 图像',
     tUploadOk: '自定义 2×2 G-Buffer 已加载并完成防撕裂平滑',
+    tLoadErr: '加载 2×2 G-Buffer 图像失败',
+    tCopyFail: '复制失败，请手动复制框内文本',
     tCustomBadge: (fn) => `自定义 2×2 · ${fn}`,
     tCustomDesc: '已自动执行浏览器端边缘防撕裂高度平滑',
     tCopiedPrompt: '已复制 Gemini Nano Banana 3 像素对齐 G-Buffer 咒语',
@@ -99,12 +112,13 @@ const I18N = {
     pageTitle: 'banana-relight-card · Single-Image G-Buffer 3D Relight Studio',
     title: 'Single-Image G-Buffer 3D Relight Studio',
     subtitle: 'Gemini Nano Banana 3 2×2 pixel-aligned RGB / Depth / Normal / Mask · Zero-dependency POM parallax + GGX metallic relighting + 360° holo slab',
-    hintDrag: 'Drag to orbit 360° (flip to back) · Double-click to reset',
+    hintDrag: 'Drag 360° orbit · Hold Alt for 2.4× Loupe · Double-click reset',
     hintDrop: 'Drop any Gemini Nano Banana 3 2×2 G-Buffer sheet here',
     dropTitle: 'Drop 2×2 G-Buffer Sheet',
     dropSub: 'Automatic browser-side edge-anti-tear height smoothing enabled',
     btnViral: '✦ 2D→3D Reveal',
     dbgFinal: '3D Holo',
+    dbgCompare: '◐ 2D∣3D Split',
     dbgAlbedo: 'Flat 2D',
     dbgClay: 'Clay Relight',
     dbgQuad: '2×2 Sheet',
@@ -115,6 +129,7 @@ const I18N = {
     dockBackPrefix: 'Back',
     btnTurntable: '360° Spin',
     btnFloat: 'Float',
+    btnLoupe: '🔍 Loupe',
     btnExport: 'Export <relight-card>',
     panelTitle: 'Relight Rig & Shader Params',
     secGbuf: 'G-BUFFER 2×2 ASSET',
@@ -136,14 +151,19 @@ const I18N = {
     swStudio: 'Studio White',
     secFoil: 'HOLOGRAPHIC FOIL FINISH',
     foilPrism: 'Prism Holo',
+    foilEtch: 'SAR Etch',
     foilCosmos: 'Cosmos Glitter',
     foilGold: 'Gilded Etch',
     foilPbr: 'Pure PBR',
+    secRenderStyle: 'Shading Style',
+    rDramatic: 'Dramatic TCG',
+    rFineart: 'Fine-Art',
     slDepth: '3D Parallax Depth (POM)',
     slNormal: 'Normal Relief Strength',
     slLight: 'Spotlight Intensity',
-    slMetal: 'Metallic Armor (GGX)',
+    slMetal: 'Metallic Bevel (GGX)',
     slFoil: 'Holographic Foil Gain',
+    slEtch: 'SAR Micro-Etch Grain',
     slShadow: 'Relief Self-Shadow',
     slTilt: 'Hover Tilt Angle',
     slReveal: '2D ↔ 3D Reveal Morph',
@@ -163,11 +183,15 @@ const I18N = {
     prLblTxt: 'Send directly to Gemini Nano Banana 3 to generate a 2×2 G-Buffer card in one shot (2:3 portrait)',
     btnCopyPrompt: 'Copy Prompt',
     stFlat: 'FLAT 2D CARD · RELIGHTING OFF',
-    stFinal: '3D RELIT HOLO · POM 32+6 · GGX PBR',
+    stLoading: 'LOADING 2×2 G-BUFFER…',
+    stFinal: '3D RELIT HOLO · POM 24+5 · GGX PBR',
+    stCompare: '2D ∣ 3D LIVE SPLIT · MOVE CURSOR TO COMPARE FLAT VS RELIT',
     stClay: 'CLAY SCULPT RELIGHT · NORMAL + RELIEF SHADOW PROOF',
     stViralHold: 'FLAT 2D CARD · AWAKENING IN 1.5s',
     stViralAwake: '✦ 3D HOLO CARD AWAKENED · POM DEPTH + GGX + PRISM FOIL',
     tBackSwitched: (name) => `Card back switched: ${name}`,
+    tLoupeOn: '2.4× Optical Loupe enabled — hover card to inspect micro-etch',
+    tLoupeOff: 'Optical Loupe disabled',
     tResetView: 'Front view restored',
     tResetAll: 'Restored default view & lighting',
     tGyroOk: 'Gyroscope tilt tracking enabled',
@@ -175,6 +199,8 @@ const I18N = {
     tGyroUnsupported: 'Gyroscope unavailable on this browser',
     tUploadBad: 'Please upload a PNG / JPG / WebP 2×2 G-Buffer image',
     tUploadOk: 'Custom 2×2 G-Buffer loaded with anti-tear smoothing',
+    tLoadErr: 'Failed to load 2×2 G-Buffer image',
+    tCopyFail: 'Copy failed — please copy the snippet manually',
     tCustomBadge: (fn) => `Custom 2×2 · ${fn}`,
     tCustomDesc: 'Auto-smoothed client-side to prevent POM edge tearing',
     tCopiedPrompt: 'Copied Gemini Nano Banana 3 2×2 G-Buffer prompt',
@@ -189,12 +215,13 @@ const I18N = {
     pageTitle: 'banana-relight-card · 単一画像 G-Buffer 3D ライティング閃カード台',
     title: '単一画像 G-Buffer 裸眼3D ライティング台',
     subtitle: 'Gemini Nano Banana 3 の 2×2 単一画像から RGB / Depth / Normal / Mask を同時出力 · 依存ゼロ WebGL POM視差 + GGX金属光沢 + 360°ホロカード',
-    hintDrag: 'ドラッグで360°自由回転（裏面対応）・ダブルクリックでリセット',
+    hintDrag: 'ドラッグで360°回転・Alt長押しで2.4×拡大ルーペ・ダブルクリックでリセット',
     hintDrop: 'Gemini Nano Banana 3 の 2×2 G-Buffer 画像をドロップして読込',
     dropTitle: 'ドロップして 2×2 G-Buffer を読込',
     dropSub: 'ブラウザ側でエッジ裂け防止の深度スムージングを自動適用します',
     btnViral: '✦ 2D→3D 覚醒デモ',
     dbgFinal: '3D ホロ',
+    dbgCompare: '◐ 分割比較',
     dbgAlbedo: '2D 原画',
     dbgClay: 'クレイ照明',
     dbgQuad: '2×2 原表',
@@ -205,6 +232,7 @@ const I18N = {
     dockBackPrefix: '裏面',
     btnTurntable: '360° 回転',
     btnFloat: '揺らぎ',
+    btnLoupe: '🔍 ルーペ',
     btnExport: '<relight-card> 出力',
     panelTitle: '照明 & Shader パラメータ',
     secGbuf: 'G-BUFFER 2×2 素材',
@@ -226,14 +254,19 @@ const I18N = {
     swStudio: '純白棚撮',
     secFoil: 'ホログラム加工仕上げ',
     foilPrism: 'プリズム',
+    foilEtch: 'SAR微紋',
     foilCosmos: 'コスモス',
     foilGold: '鎏金エッチ',
     foilPbr: '純PBR照明',
+    secRenderStyle: 'ライティング調',
+    rDramatic: '重厚ホロ',
+    rFineart: '原画クリア',
     slDepth: '裸眼3D 深度 (POM Depth)',
     slNormal: '法線レリーフ強度 (Normal)',
     slLight: 'スポットライト強度',
-    slMetal: '金属アーマー光沢 (GGX)',
+    slMetal: '金属エッジ光沢 (GGX)',
     slFoil: 'ホログラム箔強度 (Foil)',
+    slEtch: 'SAR微細エッチング (Etch)',
     slShadow: '浮彫りセルフシャドウ',
     slTilt: 'ホバー傾斜角 (Hover Tilt)',
     slReveal: '2D ↔ 3D 覚醒ブレンド',
@@ -253,11 +286,15 @@ const I18N = {
     prLblTxt: '元画像不要で Gemini Nano Banana 3 から 2×2 G-Buffer カードを一発生成 (2:3 縦長)',
     btnCopyPrompt: 'プロンプトをコピー',
     stFlat: 'FLAT 2D CARD · 3D ライティング OFF',
-    stFinal: '3D RELIT HOLO · POM 32+6 · GGX PBR',
+    stLoading: '2×2 G-BUFFER 読込中…',
+    stFinal: '3D RELIT HOLO · POM 24+5 · GGX PBR',
+    stCompare: '2D ∣ 3D LIVE SPLIT · カーソル移動で平面と3D照明を同時比較',
     stClay: 'CLAY SCULPT RELIGHT · 法線＆浮彫り陰影検証',
     stViralHold: 'FLAT 2D CARD · 1.5秒後に3D覚醒',
     stViralAwake: '✦ 3D ホロカード覚醒 · POM 立体視差 + 金属反射 + 虹色箔',
     tBackSwitched: (name) => `裏面を切り替えました：${name}`,
+    tLoupeOn: '2.4× 拡大ルーペを有効化（カーソル位置を微細検視）',
+    tLoupeOff: '拡大ルーペをオフにしました',
     tResetView: '正面ビューへリセットしました',
     tResetAll: '視点と照明設定を初期値に戻しました',
     tGyroOk: 'ジャイロ連動を有効にしました',
@@ -265,6 +302,8 @@ const I18N = {
     tGyroUnsupported: 'このブラウザはジャイロ非対応です',
     tUploadBad: 'PNG / JPG / WebP 形式の 2×2 G-Buffer 画像を選択してください',
     tUploadOk: 'カスタム 2×2 G-Buffer を読込・エッジ平滑化しました',
+    tLoadErr: '2×2 G-Buffer 画像の読込に失敗しました',
+    tCopyFail: 'コピーに失敗しました。手動でコピーしてください',
     tCustomBadge: (fn) => `カスタム 2×2 · ${fn}`,
     tCustomDesc: 'ブラウザ側でエッジ裂け防止の深度平滑を適用済み',
     tCopiedPrompt: 'Gemini Nano Banana 3 プロンプトをコピーしました',
@@ -301,68 +340,68 @@ const CARDS = [
     },
     src: '../assets/draco/gbuffer_2x2.png',
     defaults: {
-      depth: 0.074, normalScale: 1.35, lightPower: 1.44, metallic: 0.96,
-      shadowStr: 0.60, foil: 0.88, foilMode: 'prism', lightColor: '#fff5e0', rimColor: '#5cd6ff',
+      depth: 0.074, normalScale: 1.32, lightPower: 1.10, metallic: 0.84,
+      shadowStr: 0.62, foil: 0.74, etch: 0.0, foilMode: 'prism', lightColor: '#fff5e0', rimColor: '#5cd6ff',
     },
   },
   {
     id: 'charizard',
     name: { zh: '炼狱喷火龙', en: 'Inferno Charizard', ja: '煉獄リザードン' },
-    tag: { zh: '熔岩纵深', en: 'Volcanic Depth', ja: '溶岩深度' },
+    tag: { zh: '鎏金浮雕', en: 'Gilded Etch', ja: '鎏金浮彫' },
     originBadge: {
       zh: 'Gemini Nano Banana 3 分层 G-Buffer',
       en: 'Gemini Nano Banana 3 Layered G-Buffer',
       ja: 'Gemini Nano Banana 3 分層 G-Buffer',
     },
     metaDesc: {
-      zh: '火山峡谷多阶纵深 · 边缘防撕裂已校准',
-      en: 'Multi-plane volcanic canyon depth · Anti-tear calibrated',
-      ja: '火山渓谷の多層深度・エッジ裂け防止校正済',
+      zh: '火山峡谷多阶纵深 · 24K 拉丝鎏金浮雕与微蚀刻校准',
+      en: 'Multi-plane volcanic canyon depth · 24K gilded relief & micro-etch',
+      ja: '火山渓谷の多層深度・24K鎏金レリーフ＆微細エッチング済',
     },
     src: '../assets/charizard/gbuffer_2x2.png',
     defaults: {
-      depth: 0.070, normalScale: 1.25, lightPower: 1.40, metallic: 0.72,
-      shadowStr: 0.56, foil: 0.82, foilMode: 'gold', lightColor: '#ffd2a6', rimColor: '#ff5533',
+      depth: 0.070, normalScale: 1.24, lightPower: 1.06, metallic: 0.72,
+      shadowStr: 0.58, foil: 0.72, etch: 0.0, foilMode: 'gold', lightColor: '#ffd2a6', rimColor: '#ff5533',
     },
   },
   {
     id: 'gengar',
     name: { zh: '月影耿鬼', en: 'Moonlit Gengar', ja: '月影ゲンガー' },
-    tag: { zh: '暗夜霓虹', en: 'Neon Night', ja: '月夜ネオン' },
+    tag: { zh: 'SAR 纹理闪', en: 'SAR Etch', ja: 'SAR微紋' },
     originBadge: {
       zh: 'Gemini Nano Banana 3 分层 G-Buffer',
       en: 'Gemini Nano Banana 3 Layered G-Buffer',
       ja: 'Gemini Nano Banana 3 分層 G-Buffer',
     },
     metaDesc: {
-      zh: '球体法线立体打光 · 鬼火前景悬浮',
-      en: 'Volumetric spherical normal relief · Floating spirit wisps',
-      ja: '球体法線レリーフ照明・鬼火フォアグラウンド浮遊',
+      zh: '日版 SAR 指纹等高线微蚀刻肌理 · 鬼火局部 UV 晶钻折射',
+      en: 'Tactile SAR fingerprint contour etching · Spot-UV spirit wisps',
+      ja: 'SAR指紋等高線マイクロエッチング・鬼火スポットUV屈折',
     },
     src: '../assets/gengar/gbuffer_2x2.png',
     defaults: {
-      depth: 0.072, normalScale: 1.30, lightPower: 1.38, metallic: 0.78,
-      shadowStr: 0.55, foil: 0.94, foilMode: 'prism', lightColor: '#e6f2ff', rimColor: '#c06bff',
+      depth: 0.072, normalScale: 1.28, lightPower: 1.08, metallic: 0.74,
+      shadowStr: 0.58, foil: 0.76, etch: 0.38, foilMode: 'etch', lightColor: '#e6f2ff', rimColor: '#c06bff',
     },
   },
   {
     id: 'pikachu',
     name: { zh: '星穹皮卡丘', en: 'Astral Pikachu', ja: '星穹ピカチュウ' },
-    tag: { zh: '星尘碎闪', en: 'Cosmos Foil', ja: '星屑ホロ' },
+    tag: { zh: '星尘圆斑闪', en: 'Cosmos Orbs', ja: '星屑ホロ' },
     originBadge: {
       zh: 'Gemini Nano Banana 3 分层 G-Buffer',
       en: 'Gemini Nano Banana 3 Layered G-Buffer',
       ja: 'Gemini Nano Banana 3 分層 G-Buffer',
     },
     metaDesc: {
-      zh: '经典宝可梦星尘全息镀膜 · 闪电前景弹出',
-      en: 'Classic collector cosmos starlight foil · Foreground arcs',
-      ja: '星屑コスモスホロ箔・電撃フォアグラウンド立体視',
+      zh: '复古宝可梦双层星尘圆斑全息 · 亮部护色零过曝',
+      en: 'Vintage dual-plane cosmos starlight & holo orbs · Glare-guarded',
+      ja: 'ヴィンテージ二層星屑＆円斑コスモスホロ・白飛び防止済',
     },
     src: '../assets/pikachu/gbuffer_2x2.png',
     defaults: {
-      depth: 0.068, normalScale: 1.18, lightPower: 1.32, metallic: 0.62,
-      shadowStr: 0.48, foil: 1.02, foilMode: 'cosmos', lightColor: '#fff5e0', rimColor: '#5cd6ff',
+      depth: 0.068, normalScale: 1.18, lightPower: 1.02, metallic: 0.56,
+      shadowStr: 0.50, foil: 0.80, etch: 0.0, foilMode: 'cosmos', lightColor: '#fff5e0', rimColor: '#5cd6ff',
     },
   },
 ];
@@ -433,24 +472,65 @@ const sliders = {
   lightPower: { el: document.getElementById('slLight'), out: document.getElementById('valLight'), fmt: (v) => Number(v).toFixed(2) },
   metallic: { el: document.getElementById('slMetal'), out: document.getElementById('valMetal'), fmt: (v) => Number(v).toFixed(2) },
   foil: { el: document.getElementById('slFoil'), out: document.getElementById('valFoil'), fmt: (v) => Number(v).toFixed(2) },
+  etch: { el: document.getElementById('slEtch'), out: document.getElementById('valEtch'), fmt: (v) => Number(v).toFixed(2) },
   shadowStr: { el: document.getElementById('slShadow'), out: document.getElementById('valShadow'), fmt: (v) => Number(v).toFixed(2) },
   tiltMax: { el: document.getElementById('slTilt'), out: document.getElementById('valTilt'), fmt: (v) => `${Math.round(Number(v))}°` },
   reveal: { el: document.getElementById('slReveal'), out: document.getElementById('valReveal'), fmt: (v) => `${Math.round(Number(v) * 100)}%` },
 };
 
 let activeCard = CARDS[0];
-let customDataUrl = null;
+let customObjectUrl = null;
 let customFileName = '';
+
+function revokeCustomObjectUrl() {
+  if (customObjectUrl) {
+    URL.revokeObjectURL(customObjectUrl);
+    customObjectUrl = null;
+  }
+}
 let showingBackState = false;
+let isSheetLoading = false;
 let currentState = {
   ...CARDS[0].defaults,
   backStyle: 'gemini',
+  renderStyle: 'dramatic',
   tiltMax: 28,
   reveal: 1.0,
   debugMode: 'final',
+  loupe: false,
   lightMode: 'follow',
   spinMode: 'none',
 };
+
+function setSheetLoading(loading) {
+  isSheetLoading = loading;
+  cardEl.classList.toggle('is-loading', loading);
+  updateStatusPill();
+}
+
+async function copyTextSafe(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 let toastTimer = 0;
 function showToast(msg) {
@@ -462,8 +542,14 @@ function showToast(msg) {
 }
 
 function updateStatusPill() {
+  if (isSheetLoading) {
+    statusText.textContent = t('stLoading');
+    statusPill.classList.remove('flat-mode');
+    return;
+  }
   const labels = {
     final: currentState.reveal < 0.05 ? t('stFlat') : t('stFinal'),
+    compare: t('stCompare'),
     albedo: 'Q1 · RGB ALBEDO (FLAT 2D)',
     clay: t('stClay'),
     quad: '2×2 G-BUFFER SHEET · RGB / DEPTH / NORMAL / MASK',
@@ -492,7 +578,7 @@ function renderCardBar() {
   cardBar.innerHTML = '';
   for (const card of CARDS) {
     const btn = document.createElement('button');
-    btn.className = `card-chip ${!customDataUrl && card.id === activeCard.id ? 'active' : ''}`;
+    btn.className = `card-chip ${!customObjectUrl && card.id === activeCard.id ? 'active' : ''}`;
     btn.dataset.id = card.id;
     btn.innerHTML = `<span>${card.name[lang]}</span><span class="chip-tag">${card.tag[lang]}</span>`;
     btn.addEventListener('click', () => selectCard(card));
@@ -501,7 +587,7 @@ function renderCardBar() {
 }
 
 function syncCardMetaText() {
-  if (customDataUrl) {
+  if (customObjectUrl) {
     cardOriginBadge.textContent = t('tCustomBadge')(customFileName.slice(0, 18));
     cardMetaDesc.textContent = t('tCustomDesc');
   } else {
@@ -542,12 +628,15 @@ function syncUIAndCard() {
     shadowStr: currentState.shadowStr,
     foil: currentState.foil,
     foilMode: currentState.foilMode,
+    etch: currentState.etch,
+    renderStyle: currentState.renderStyle,
     backStyle: currentState.backStyle,
     lightColor: currentState.lightColor,
     rimColor: currentState.rimColor,
     tiltMax: currentState.tiltMax,
     reveal: currentState.reveal,
     debugMode: currentState.debugMode,
+    loupe: currentState.loupe,
     spinMode: currentState.spinMode,
   });
 
@@ -558,6 +647,9 @@ function syncUIAndCard() {
 
   document.querySelectorAll('#foilGrid .foil-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.foil === currentState.foilMode);
+  });
+  document.querySelectorAll('#renderStyleGroup .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rstyle === currentState.renderStyle);
   });
   document.querySelectorAll('#backGrid .back-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.back === currentState.backStyle);
@@ -570,6 +662,7 @@ function syncUIAndCard() {
   });
   document.getElementById('autoFloatBtn').classList.toggle('active', currentState.spinMode === 'float');
   document.getElementById('turntableBtn').classList.toggle('active', currentState.spinMode === 'turntable');
+  document.getElementById('loupeBtn').classList.toggle('active', currentState.loupe);
 
   syncDockBackPill();
 
@@ -583,17 +676,19 @@ function syncUIAndCard() {
 
 function selectCard(card) {
   activeCard = card;
-  customDataUrl = null;
+  revokeCustomObjectUrl();
   customFileName = '';
   cardEl.stopAwakenReveal();
   cardEl.setParams({ autoSmooth: false });
-  cardEl.loadSheet(card.src, { autoSmooth: false });
+  setSheetLoading(true);
+  cardEl.loadSheet(card.src, { autoSmooth: false }).catch(() => {});
   gbufThumbImg.src = card.src;
   syncCardMetaText();
 
   currentState = {
     ...currentState,
     ...card.defaults,
+    renderStyle: currentState.renderStyle,
     reveal: 1.0,
     debugMode: 'final',
   };
@@ -620,7 +715,21 @@ for (const [key, s] of Object.entries(sliders)) {
 // Foil buttons
 document.querySelectorAll('#foilGrid .foil-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    currentState.foilMode = btn.dataset.foil;
+    const nextFoil = btn.dataset.foil;
+    currentState.foilMode = nextFoil;
+    if (nextFoil === 'etch' && currentState.etch < 0.05) {
+      currentState.etch = 0.38;
+    } else if (nextFoil !== 'etch' && activeCard.defaults.foilMode !== 'etch') {
+      currentState.etch = 0.0;
+    }
+    syncUIAndCard();
+  });
+});
+
+// Render style buttons (Dramatic TCG vs Fine-Art Portrait)
+document.querySelectorAll('#renderStyleGroup .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentState.renderStyle = btn.dataset.rstyle;
     syncUIAndCard();
   });
 });
@@ -646,10 +755,11 @@ gbufThumbWrap.addEventListener('click', () => {
 function toggleFlipBack() {
   cardEl.stopAwakenReveal();
   currentState.spinMode = 'none';
-  if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad') {
+  if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad' || currentState.debugMode === 'compare') {
     currentState.debugMode = 'final';
   }
   const showingBack = cardEl.flip();
+  if (showingBack) currentState.loupe = false;
   syncFlipButtons(showingBack);
   syncUIAndCard();
 }
@@ -657,7 +767,8 @@ function toggleFlipBack() {
 function selectBackStyle(styleKey) {
   cardEl.stopAwakenReveal();
   currentState.spinMode = 'none';
-  if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad') {
+  currentState.loupe = false;
+  if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad' || currentState.debugMode === 'compare') {
     currentState.debugMode = 'final';
   }
   currentState.backStyle = styleKey;
@@ -695,9 +806,38 @@ document.getElementById('autoFloatBtn').addEventListener('click', () => {
   syncUIAndCard();
 });
 
+function toggleStudioLoupe() {
+  cardEl.stopAwakenReveal();
+  currentState.loupe = !currentState.loupe;
+  if (currentState.loupe) {
+    if (showingBackState) {
+      cardEl.showFront();
+      syncFlipButtons(false);
+    }
+    if (currentState.debugMode === 'quad') currentState.debugMode = 'final';
+  }
+  syncUIAndCard();
+  showToast(currentState.loupe ? t('tLoupeOn') : t('tLoupeOff'));
+}
+
+document.getElementById('loupeBtn').addEventListener('click', toggleStudioLoupe);
+
 cardEl.addEventListener('viewreset', () => {
   syncFlipButtons(false);
   showToast(t('tResetView'));
+});
+
+cardEl.addEventListener('facechange', (e) => {
+  syncFlipButtons(Boolean(e.detail?.showingBack));
+});
+
+cardEl.addEventListener('load', () => {
+  setSheetLoading(false);
+});
+
+cardEl.addEventListener('error', () => {
+  setSheetLoading(false);
+  showToast(t('tLoadErr'));
 });
 
 // Viral 2D -> 3D Awakening Sequence
@@ -794,7 +934,17 @@ document.getElementById('gyroBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('resetBtn').addEventListener('click', () => {
-  currentState = { ...currentState, ...activeCard.defaults, backStyle: 'gemini', tiltMax: 28, reveal: 1.0, debugMode: 'final', spinMode: 'none' };
+  currentState = {
+    ...currentState,
+    ...activeCard.defaults,
+    backStyle: 'gemini',
+    renderStyle: 'dramatic',
+    tiltMax: 28,
+    reveal: 1.0,
+    debugMode: 'final',
+    loupe: false,
+    spinMode: 'none',
+  };
   cardEl.resetView();
   syncFlipButtons(false);
   setLightMode('follow');
@@ -807,16 +957,22 @@ async function handleUploadedSheet(file) {
     showToast(t('tUploadBad'));
     return;
   }
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-  customDataUrl = dataUrl;
+  const nextUrl = URL.createObjectURL(file);
+  setSheetLoading(true);
+  try {
+    const applied = await cardEl.loadSheet(nextUrl, { autoSmooth: true });
+    if (!applied) {
+      URL.revokeObjectURL(nextUrl);
+      return;
+    }
+  } catch {
+    URL.revokeObjectURL(nextUrl);
+    return;
+  }
+  revokeCustomObjectUrl();
+  customObjectUrl = nextUrl;
   customFileName = file.name;
-  await cardEl.loadSheet(dataUrl, { autoSmooth: true });
-  gbufThumbImg.src = dataUrl;
+  gbufThumbImg.src = nextUrl;
   syncCardMetaText();
   document.querySelectorAll('.card-chip').forEach((c) => c.classList.remove('active'));
   currentState.debugMode = 'final';
@@ -875,11 +1031,15 @@ document.querySelectorAll('#promptTabs .tab-btn').forEach((b) => {
   });
 });
 document.getElementById('copyPromptBtn').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(BANANA_PROMPTS[activePromptTab]);
-  showToast(t('tCopiedPrompt'));
+  const ok = await copyTextSafe(BANANA_PROMPTS[activePromptTab]);
+  showToast(ok ? t('tCopiedPrompt') : t('tCopyFail'));
 });
 
 function buildSnippet(srcUrl) {
+  const extraAttrs = [];
+  if (currentState.renderStyle === 'fineart') extraAttrs.push('  render-style="fineart"');
+  if (customObjectUrl) extraAttrs.push('  auto-smooth');
+  const extraBlock = extraAttrs.length ? `\n${extraAttrs.join('\n')}` : '';
   return `${t('expComment1')}
 <script type="module" src="./relight-card.js"></script>
 
@@ -894,8 +1054,9 @@ ${t('expComment2')}
   metallic="${currentState.metallic.toFixed(2)}"
   shadow="${currentState.shadowStr.toFixed(2)}"
   foil="${currentState.foil.toFixed(2)}"
+  etch="${currentState.etch.toFixed(2)}"
   foil-mode="${currentState.foilMode}"
-  back-style="${currentState.backStyle}"
+  back-style="${currentState.backStyle}"${extraBlock}
   tilt-max="${Math.round(currentState.tiltMax)}"
   gyro
   style="width: 360px;"
@@ -903,14 +1064,14 @@ ${t('expComment2')}
 }
 
 document.getElementById('exportBtn').addEventListener('click', () => {
-  const displaySrc = customDataUrl ? './your_gbuffer_2x2.png' : `./assets/${activeCard.id}/gbuffer_2x2.png`;
+  const displaySrc = customObjectUrl ? './your_gbuffer_2x2.png' : `./assets/${activeCard.id}/gbuffer_2x2.png`;
   document.getElementById('exportSnippet').textContent = buildSnippet(displaySrc);
   document.getElementById('exportModal').classList.remove('hidden');
 });
 
 document.getElementById('copySnippetBtn').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(document.getElementById('exportSnippet').textContent);
-  showToast(t('tCopiedCode'));
+  const ok = await copyTextSafe(document.getElementById('exportSnippet').textContent);
+  showToast(ok ? t('tCopiedCode') : t('tCopyFail'));
 });
 
 function triggerDownload(filename, content, mime = 'text/html;charset=utf-8') {
@@ -936,7 +1097,7 @@ async function imageUrlToDataUrl(url) {
 }
 
 document.getElementById('downloadComponentBtn').addEventListener('click', async () => {
-  const jsSource = await (await fetch('../src/relight-card.js?v=20261211b')).text();
+  const jsSource = await (await fetch('../src/relight-card.js?v=20261211h')).text();
   triggerDownload('relight-card.js', jsSource, 'text/javascript;charset=utf-8');
   showToast(t('tDlJs'));
 });
@@ -944,11 +1105,19 @@ document.getElementById('downloadComponentBtn').addEventListener('click', async 
 document.getElementById('downloadStandaloneBtn').addEventListener('click', async () => {
   showToast(t('tDlHtmlStart'));
   const [jsSource, sheetDataUrl] = await Promise.all([
-    fetch('../src/relight-card.js?v=20261211b').then((r) => r.text()),
-    imageUrlToDataUrl(customDataUrl || activeCard.src),
+    fetch('../src/relight-card.js?v=20261211h').then((r) => r.text()),
+    imageUrlToDataUrl(customObjectUrl || activeCard.src),
   ]);
   const safeJs = jsSource.replace(/<\/script>/gi, '<\\/script>');
-  const cardTitle = activeCard.name[lang];
+  const customBase = customFileName.replace(/\.[^.]+$/, '').trim();
+  const customSlug = customBase.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'custom';
+  const cardTitle = customObjectUrl ? (customBase || 'Custom 2×2 Card') : activeCard.name[lang];
+  const cardSlug = customObjectUrl ? customSlug : activeCard.id;
+  const extraAttrs = [];
+  if (currentState.renderStyle === 'fineart') extraAttrs.push('      render-style="fineart"');
+  if (customObjectUrl) extraAttrs.push('      auto-smooth');
+  const extraBlock = extraAttrs.length ? `\n${extraAttrs.join('\n')}` : '';
+
   const standaloneHtml = `<!DOCTYPE html>
 <html lang="${lang === 'zh' ? 'zh-CN' : lang}">
 <head>
@@ -989,13 +1158,15 @@ document.getElementById('downloadStandaloneBtn').addEventListener('click', async
       metallic="${currentState.metallic.toFixed(2)}"
       shadow="${currentState.shadowStr.toFixed(2)}"
       foil="${currentState.foil.toFixed(2)}"
+      etch="${currentState.etch.toFixed(2)}"
       foil-mode="${currentState.foilMode}"
-      back-style="${currentState.backStyle}"
+      back-style="${currentState.backStyle}"${extraBlock}
       tilt-max="${Math.round(currentState.tiltMax)}"
       gyro
     ></relight-card>
     <div class="bar">
       <button onclick="document.getElementById('card').playAwakenReveal()">${t('btnViral')}</button>
+      <button onclick="document.getElementById('card').toggleLoupe()">${t('btnLoupe')}</button>
       <button onclick="document.getElementById('card').flip()">↻ ${t('btnFlipBack')}</button>
       <button onclick="const c=document.getElementById('card'); c.cycleBackStyle(); c.showBack();">❖ ${t('dockBackPrefix')}</button>
       <button onclick="const c=document.getElementById('card'); c.setParams({spinMode: c.getAttribute('data-spin')==='1'?'none':'turntable'}); c.setAttribute('data-spin', c.getAttribute('data-spin')==='1'?'0':'1');">${t('btnTurntable')}</button>
@@ -1007,10 +1178,50 @@ ${safeJs}
   </script>
 </body>
 </html>`;
-  const fname = `relight-card-${activeCard.id}.html`;
+  const fname = `relight-card-${cardSlug}.html`;
   triggerDownload(fname, standaloneHtml);
   showToast(t('tDlHtmlDone')(fname));
 });
+
+// Keyboard shortcuts: Escape closes modals; Space/F/R/1-4 control the stage
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+    return;
+  }
+  const modalOpen = Boolean(document.querySelector('.modal-backdrop:not(.hidden)'));
+  const tag = document.activeElement?.tagName;
+  if (modalOpen || e.metaKey || e.ctrlKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return;
+  }
+  const onCard = e.target === cardEl;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    document.getElementById('playViralBtn').click();
+  } else if ((e.key === 'f' || e.key === 'F') && !onCard) {
+    e.preventDefault();
+    toggleFlipBack();
+  } else if ((e.key === 'l' || e.key === 'L') && !onCard) {
+    e.preventDefault();
+    toggleStudioLoupe();
+  } else if ((e.key === 'r' || e.key === 'R') && !onCard) {
+    e.preventDefault();
+    cardEl.resetView();
+    syncFlipButtons(false);
+    showToast(t('tResetView'));
+  } else if (e.key >= '1' && e.key <= '4') {
+    const idx = Number(e.key) - 1;
+    if (CARDS[idx]) selectCard(CARDS[idx]);
+  }
+});
+
+// Auto-collapse inspector on compact mobile screens so the 3D card has full stage space
+if (window.innerWidth <= 960) {
+  const ins = document.getElementById('inspector');
+  const toggleBtn = document.getElementById('toggleInspector');
+  ins.classList.add('collapsed');
+  toggleBtn.textContent = '▸';
+}
 
 // Initialize language & studio UI
 applyLanguage(lang);

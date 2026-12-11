@@ -9,14 +9,13 @@
  *
  * Features:
  *   - Parallax Occlusion Mapping (POM) with 32-step raymarch + 6-step binary refinement + edge anti-tear guard
- *   - Real-time Cook-Torrance GGX PBR spotlight relighting + 8-step heightfield soft self-shadowing
- *   - Mask-aware metallic armor specular + Fresnel rim + 4 collector Holographic Foil finishes
- *   - Full 360° drag-to-orbit rotation, wide-angle tilt (up to 45° hover / ±58° pitch / 360° yaw),
- *     metallic layered slab edge thickness, and embossed holographic collector card back
- *   - Smooth 2D Flat <-> 3D Relit awakening morph + glowing sweep wave (`reveal` 0..1)
- *   - Live G-Buffer X-Ray & Clay Sculpt debug views
- *   - Mouse, touch, drag inertia, and mobile gyroscope linkage with damped spring physics
- *   - Optional browser-side edge-anti-tear height smoothing (`auto-smooth`) for raw 2x2 sheets
+ *   - Glare-free sRGB-preserving sculptural relighting + 16-step clamped penumbra relief self-shadowing
+ *   - Black-ink overprint protection, highlight roll-off shoulder, and bevel-gated chroma-tinted GGX specular
+ *   - Tactile SAR fingerprint / guilloché micro-etch grooves (`etch`) + Spot-UV crystal dispersion
+ *   - 5 collector Holographic Foil finishes (`prism`, `cosmos` w/ vintage orbs, `gold`, `pbr`, `etch` SAR texture)
+ *   - Interactive 2.38x Optical Jeweler's Loupe (`loupe` or Hold Alt) & Live 2D|3D Split Compare (`debug-mode="compare"`)
+ *   - Full 360° drag-to-orbit rotation, dynamic metallic slab-edge shimmer, and 4 embossed collector card backs
+ *   - Idle sleep + offscreen/tab-hidden pause + backface WebGL skip + WebGL context-loss recovery
  *
  * Zero external dependencies. Drop into any HTML page via <script type="module" src="relight-card.js"></script>.
  */
@@ -30,7 +29,7 @@ void main() {
 }
 `;
 
-// ~200-line zero-dependency WebGL 1.0 Fragment Shader: POM + GGX Relight + Relief Shadows + Holographic Foil
+// Zero-dependency WebGL 1.0 Fragment Shader: POM + Sculptural Relight + SAR Micro-Etch + Optical Loupe
 const FRAG_SRC = `#version 100
 precision highp float;
 
@@ -38,22 +37,26 @@ varying vec2 vUv;
 
 uniform sampler2D uTex;
 uniform vec2  uTexSize;       // Full 2x2 texture size in pixels
-uniform vec2  uTilt;          // Normalized tangent view tilt (-1.45..1.45)
+uniform vec2  uTilt;          // Normalized tangent view tilt (-1.48..1.48)
 uniform vec3  uLightPos;      // Dynamic spotlight position in card tangent space
 uniform vec3  uLightColor;    // Key spotlight RGB tint
 uniform vec3  uRimColor;      // Secondary rim light RGB tint
 uniform float uDepth;         // POM depth amplitude (0.0 .. 0.14, default 0.068)
 uniform float uNormalScale;   // Normal relief strength (0.0 .. 2.2, default 1.28)
-uniform float uLightPower;    // Spotlight intensity (0.0 .. 2.5, default 1.38)
-uniform float uAmbient;       // Base ambient fill (0.15 .. 1.0, default 0.36)
-uniform float uMetallic;      // Armor specular/metallic boost (0.0 .. 1.5, default 0.92)
+uniform float uLightPower;    // Spotlight intensity (0.0 .. 2.4, default 1.08)
+uniform float uAmbient;       // Base ambient fill (0.15 .. 1.0, default 0.42)
+uniform float uMetallic;      // Armor/bevel specular boost (0.0 .. 1.5, default 0.80)
 uniform float uShadowStr;     // Heightfield self-shadow strength (0.0 .. 1.0, default 0.58)
-uniform float uFoil;          // Holographic foil intensity (0.0 .. 1.6, default 0.88)
-uniform int   uFoilMode;      // 0: Prism Rainbow, 1: Cosmos Starlight, 2: Gilded Etch, 3: Pure PBR
+uniform float uFoil;          // Holographic foil intensity (0.0 .. 1.5, default 0.72)
+uniform int   uFoilMode;      // 0: Prism, 1: Cosmos, 2: Gilded Gold, 3: Pure PBR, 4: SAR Textured Etch
+uniform float uEtch;          // Tactile SAR micro-etched ridge intensity (0.0 .. 1.2, default 0.52)
 uniform float uReveal;        // 0.0 = dead flat 2D card, 1.0 = full 3D relit holo card
 uniform float uWavePos;       // Awakening light sweep progress (-0.4 .. 1.5)
 uniform float uTime;          // Elapsed seconds for micro-shimmer
-uniform int   uDebugMode;     // 0: Final, 1: Albedo, 2: Depth, 3: Normal, 4: Mask, 5: 2x2 Quad, 6: Clay Relight
+uniform int   uDebugMode;     // 0: Final, 1: Albedo, 2: Depth, 3: Normal, 4: Mask, 5: 2x2 Quad, 6: Clay, 7: 2D|3D Compare
+uniform int   uRenderStyle;   // 0: Collector TCG (default), 1: Fine-Art Matte Portrait
+uniform float uSplitPos;      // Live 2D|3D split X coordinate (0.08 .. 0.92) when uDebugMode == 7
+uniform vec3  uLoupe;         // (uvX, uvY, openProgress 0..1) for 2.38x Optical Jeweler's Loupe
 
 // Half-texel guarded 2x2 quadrant sampler (prevents cross-quadrant bilinear bleeding)
 vec2 qUv(vec2 uv, vec2 q) {
@@ -62,10 +65,10 @@ vec2 qUv(vec2 uv, vec2 q) {
   return (q + c) * 0.5;
 }
 
-vec3 sampleAlbedo(vec2 uv) { return texture2D(uTex, qUv(uv, vec2(0.0, 1.0))).rgb; }
-float sampleDepth(vec2 uv) { return texture2D(uTex, qUv(uv, vec2(1.0, 1.0))).r; }
+vec3 sampleAlbedo(vec2 uv)    { return texture2D(uTex, qUv(uv, vec2(0.0, 1.0))).rgb; }
+float sampleDepth(vec2 uv)    { return texture2D(uTex, qUv(uv, vec2(1.0, 1.0))).r; }
 vec3 sampleNormalRaw(vec2 uv) { return texture2D(uTex, qUv(uv, vec2(0.0, 0.0))).rgb; }
-float sampleMask(vec2 uv)  { return texture2D(uTex, qUv(uv, vec2(1.0, 0.0))).r; }
+float sampleMask(vec2 uv)     { return texture2D(uTex, qUv(uv, vec2(1.0, 0.0))).r; }
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -77,7 +80,7 @@ vec3 holoSpectrum(float t) {
   return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
 }
 
-// Parallax Occlusion Mapping (centered depth pivot + 32 linear steps + 6 binary refinement steps)
+// Parallax Occlusion Mapping (centered depth pivot + 24 linear steps + 5 binary refinement steps = 1/768 precision)
 vec2 parallaxOcclusion(vec2 uv, vec3 viewDir, float depthAmp, out float hitDepth) {
   float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   float borderGuard = smoothstep(0.0, 0.048, edgeDist);
@@ -88,29 +91,27 @@ vec2 parallaxOcclusion(vec2 uv, vec3 viewDir, float depthAmp, out float hitDepth
   }
 
   vec2 maxShift = (viewDir.xy / max(viewDir.z, 0.52)) * amp;
-  // Center pivot at mid-depth (0.45): foreground pops OUT, background sinks DEEP
   vec2 startUv = uv + maxShift * 0.55;
   vec2 endUv   = uv - maxShift * 0.45;
-  vec2 deltaUv = (endUv - startUv) / 32.0;
+  vec2 deltaUv = (endUv - startUv) / 24.0;
 
   float curLayer = 1.0;
-  float layerStep = 1.0 / 32.0;
+  float layerStep = 1.0 / 24.0;
   vec2 curUv = startUv;
   float curH = sampleDepth(curUv);
 
-  for (int i = 0; i < 32; i++) {
+  for (int i = 0; i < 24; i++) {
     if (curLayer <= curH) break;
     curUv += deltaUv;
     curLayer -= layerStep;
     curH = sampleDepth(curUv);
   }
 
-  // 6-step binary search refinement for razor-sharp, stair-step-free silhouettes
   vec2 loUv = curUv - deltaUv;
   vec2 hiUv = curUv;
   float loL = curLayer + layerStep;
   float hiL = curLayer;
-  for (int j = 0; j < 6; j++) {
+  for (int j = 0; j < 5; j++) {
     vec2 midUv = 0.5 * (loUv + hiUv);
     float midL = 0.5 * (loL + hiL);
     float midH = sampleDepth(midUv);
@@ -123,22 +124,28 @@ vec2 parallaxOcclusion(vec2 uv, vec3 viewDir, float depthAmp, out float hitDepth
   return clamp(finalUv, vec2(0.002), vec2(0.998));
 }
 
-// Fast 8-step heightfield soft relief shadow toward dynamic key light
+// Smooth 10-step clamped penumbra relief shadow toward dynamic key light
 float reliefShadow(vec2 uv, float baseH, vec3 lightDir, float depthAmp) {
   if (uShadowStr <= 0.001 || depthAmp <= 0.001) return 1.0;
-  vec2 stepUv = (lightDir.xy / max(lightDir.z, 0.35)) * depthAmp * 0.14;
+  vec2 rayDir = lightDir.xy / max(lightDir.z, 0.55);
+  float rayLen = length(rayDir);
+  if (rayLen > 1.35) rayDir *= (1.35 / rayLen);
+  vec2 stepUv = rayDir * min(depthAmp, 0.085) * 0.058;
   float occ = 0.0;
-  for (int i = 1; i <= 8; i++) {
+  float wSum = 0.0;
+  for (int i = 1; i <= 10; i++) {
     float fi = float(i);
+    float t = fi / 10.0;
     vec2 sUv = uv + stepUv * fi;
     float sH = sampleDepth(sUv);
-    float rayH = baseH + lightDir.z * (fi * 0.055);
+    float rayH = baseH + max(lightDir.z, 0.45) * (t * 0.24);
     float diff = sH - rayH;
-    if (diff > 0.0) {
-      occ = max(occ, diff * (1.0 - fi / 9.5) * 4.8);
-    }
+    float w = 1.0 - t * 0.72;
+    occ += smoothstep(0.01, 0.22, diff) * w;
+    wSum += w;
   }
-  return clamp(1.0 - occ * uShadowStr, 0.28, 1.0);
+  float softOcc = clamp((occ / max(wSum, 0.001)) * 1.45, 0.0, 1.0);
+  return clamp(1.0 - softOcc * uShadowStr, 0.34, 1.0);
 }
 
 // Cook-Torrance GGX Microfacet Specular BRDF
@@ -157,25 +164,55 @@ float ggxSpecular(vec3 N, vec3 V, vec3 L, float roughness) {
   return (D * Gv * Gl) / (4.0 * NdotV * NdotL + 0.001);
 }
 
-// Multi-layer Cosmos Starlight Glitter (shifts at separate parallax planes)
-float cosmosSparkle(vec2 uv, vec2 tilt, float mask) {
+// Multi-layer Cosmos Starlight Glitter (aspect-corrected 4-point flares)
+float cosmosSparkle(vec2 uv, vec2 tilt, float mask, float aspect) {
   float stars = 0.0;
+  vec2 aspUv = vec2(uv.x * aspect, uv.y);
+  vec2 aspTilt = vec2(tilt.x * aspect, tilt.y);
   for (int layer = 0; layer < 2; layer++) {
     float fl = float(layer);
-    vec2 grid = (uv + tilt * (0.045 + fl * 0.035)) * (34.0 + fl * 26.0);
+    vec2 grid = (aspUv + aspTilt * (0.045 + fl * 0.035)) * (36.0 + fl * 28.0);
     vec2 id = floor(grid);
     vec2 f = fract(grid) - 0.5;
     float rnd = hash21(id + fl * 17.3);
     vec2 off = vec2(hash21(id * 1.7 + 3.1), hash21(id * 2.3 + 9.7)) - 0.5;
     vec2 p = f - off * 0.55;
     float d = length(p);
-    float crossFlare = exp(-abs(p.x) * 28.0) * exp(-abs(p.y) * 5.5)
-                     + exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 5.5);
-    float core = smoothstep(0.16, 0.0, d);
+    float crossFlare = exp(-abs(p.x) * 30.0) * exp(-abs(p.y) * 6.0)
+                     + exp(-abs(p.y) * 30.0) * exp(-abs(p.x) * 6.0);
+    float core = smoothstep(0.15, 0.0, d);
     float twinkle = pow(0.5 + 0.5 * sin(rnd * 25.0 + tilt.x * 11.0 - tilt.y * 9.0 + uTime * 1.4), 5.0);
-    stars += step(0.72, rnd) * (core + crossFlare * 0.65) * twinkle;
+    stars += step(0.74, rnd) * (core + crossFlare * 0.62) * twinkle;
   }
-  return stars * mix(1.0, 0.48, mask);
+  return stars * mix(1.0, 0.32, mask);
+}
+
+// Vintage Collector Cosmos Holo Bokeh Discs (classic circular foil orbs in background plane)
+float cosmosOrbs(vec2 uv, vec2 tilt, float mask, float aspect) {
+  vec2 aspUv = vec2(uv.x * aspect, uv.y);
+  vec2 grid = (aspUv + vec2(tilt.x * aspect, tilt.y) * 0.062) * 14.5;
+  vec2 id = floor(grid);
+  vec2 f = fract(grid) - 0.5;
+  float rnd = hash21(id + 41.7);
+  vec2 off = (vec2(hash21(id * 2.1 + 1.3), hash21(id * 1.4 + 8.9)) - 0.5) * 0.40;
+  float rad = 0.14 + 0.16 * hash21(id + 9.2);
+  float d = length(f - off);
+  float disc = smoothstep(rad, rad - 0.035, d);
+  float catchAng = pow(0.5 + 0.5 * sin(rnd * 19.0 + tilt.x * 9.5 - tilt.y * 8.0), 3.2);
+  return step(0.58, rnd) * disc * catchAng * (1.0 - mask * 0.80);
+}
+
+// Tactile Japanese SAR Topographic Silk Relief Grain (Moiré-free Nyquist-safe contour shimmer; fine grooves under 2.4x Loupe)
+float sarMicroEtch(vec2 uv, float depth, vec2 nXY, float mask, float aspect, float inLens, vec2 tilt) {
+  vec2 eUv = vec2(uv.x * aspect, uv.y);
+  float tiltFade = 1.0 - 0.62 * clamp(length(tilt) * 0.48, 0.0, 1.0);
+  float flow1 = eUv.x * 0.78 + eUv.y * 0.56 + 0.055 * sin(eUv.y * 8.5 + eUv.x * 5.0) + depth * 0.52 + dot(nXY, vec2(0.08, -0.07));
+  float flow2 = eUv.x * 0.52 - eUv.y * 0.82 + 0.045 * cos(eUv.x * 7.5 - eUv.y * 6.0) - depth * 0.38;
+  float silk = (0.5 + 0.5 * sin(flow1 * 116.0)) * 0.65 + (0.5 + 0.5 * sin(flow2 * 102.0)) * 0.35;
+  float fineGroove = 0.5 + 0.5 * sin(flow1 * 260.0 + dot(nXY, vec2(4.0, -3.5)));
+  float pattern = mix(silk * tiltFade, mix(silk, fineGroove, 0.65), inLens);
+  float reliefWeight = mix(0.24, 1.0, smoothstep(0.08, 0.52, length(nXY)));
+  return pattern * reliefWeight;
 }
 
 void main() {
@@ -189,33 +226,61 @@ void main() {
   }
 
   float rev = clamp(uReveal, 0.0, 1.0);
+  float quadAspect = uTexSize.x / max(uTexSize.y, 1.0);
+
+  // Optional 2.38x Optical Jeweler's Loupe UV remapping (magnifies real texels + procedural micro-etch)
+  vec2 baseUv = vUv;
+  float lensOpen = clamp(uLoupe.z, 0.0, 1.0);
+  float lensR = 0.205 * lensOpen;
+  vec2 dLensVec = vec2((vUv.x - uLoupe.x) * quadAspect, vUv.y - uLoupe.y);
+  float rLens = length(dLensVec);
+  float inLens = 0.0;
+  if (lensOpen > 0.005 && rLens < lensR) {
+    inLens = 1.0;
+    float rNorm = rLens / max(lensR, 0.001);
+    float magInv = mix(0.41, 0.465, rNorm * rNorm);
+    baseUv = clamp(uLoupe.xy + (vUv - uLoupe.xy) * magInv, vec2(0.006), vec2(0.994));
+  }
 
   // Off-axis perspective view vector locked to physical 3D rotation
-  vec2 centered = vUv - 0.5;
+  vec2 centered = baseUv - 0.5;
   vec3 camPos = vec3(-uTilt.x * 1.05, uTilt.y * 1.05, 1.25);
-  vec3 V = normalize(camPos - vec3(centered * 0.42, 0.0));
+  vec3 V = normalize(camPos - vec3(centered.x * 0.42 * quadAspect, centered.y * 0.42, 0.0));
 
   float hitDepth = 0.0;
-  vec2 pomUv = parallaxOcclusion(vUv, V, uDepth * rev, hitDepth);
+  vec2 pomUv = parallaxOcclusion(baseUv, V, uDepth * rev, hitDepth);
 
   vec3 albedo = sampleAlbedo(pomUv);
   vec3 rawN   = sampleNormalRaw(pomUv);
   float mask  = sampleMask(pomUv);
 
-  if (uDebugMode == 1) { gl_FragColor = vec4(sampleAlbedo(vUv), 1.0); return; }
+  if (uDebugMode == 1) {
+    vec3 dbgCol = sampleAlbedo(baseUv);
+    if (lensOpen > 0.005) {
+      float bRing = smoothstep(0.0045, 0.0012, abs(rLens - lensR));
+      dbgCol = mix(dbgCol, vec3(0.75, 0.90, 1.0), bRing * 0.9);
+    }
+    gl_FragColor = vec4(dbgCol, 1.0);
+    return;
+  }
   if (uDebugMode == 2) {
-    float d = sampleDepth(vUv);
+    float d = sampleDepth(baseUv);
     vec3 heat = mix(vec3(0.05, 0.08, 0.22), vec3(0.18, 0.78, 0.98), smoothstep(0.0, 0.65, d));
     heat = mix(heat, vec3(1.0, 0.96, 0.82), smoothstep(0.65, 1.0, d));
     gl_FragColor = vec4(mix(vec3(d), heat, 0.35), 1.0);
     return;
   }
-  if (uDebugMode == 3) { gl_FragColor = vec4(sampleNormalRaw(vUv), 1.0); return; }
-  if (uDebugMode == 4) { gl_FragColor = vec4(vec3(sampleMask(vUv)), 1.0); return; }
+  if (uDebugMode == 3) { gl_FragColor = vec4(sampleNormalRaw(baseUv), 1.0); return; }
+  if (uDebugMode == 4) { gl_FragColor = vec4(vec3(sampleMask(baseUv)), 1.0); return; }
 
   vec3 N = normalize(vec3((rawN.xy * 2.0 - 1.0) * uNormalScale, max(rawN.z * 2.0 - 1.0, 0.15)));
 
-  vec3 surfPos = vec3(centered.x * 2.0, centered.y * 2.0, (hitDepth - 0.45) * 0.42);
+  // Evaluate SAR tactile etched ridges only when explicitly enabled (never perturbs base diffuse normal at rest)
+  float microRidge = (uEtch > 0.001 || uFoilMode == 4)
+    ? sarMicroEtch(pomUv, hitDepth, N.xy, mask, quadAspect, inLens, uTilt)
+    : 0.0;
+
+  vec3 surfPos = vec3(centered.x * 2.0 * quadAspect, centered.y * 2.0, (hitDepth - 0.45) * 0.42);
   vec3 toLight = uLightPos - surfPos;
   float dist = length(toLight);
   vec3 L = toLight / max(dist, 0.001);
@@ -231,81 +296,208 @@ void main() {
   float maxC = max(albedo.r, max(albedo.g, albedo.b));
   float minC = min(albedo.r, min(albedo.g, albedo.b));
   float sat  = (maxC - minC) / (maxC + 0.001);
-  float armorMetal = clamp(mask * (0.48 + 0.52 * smoothstep(0.18, 0.78, luma)) * uMetallic, 0.0, 1.0);
-  float roughness  = mix(0.46, 0.17, armorMetal);
 
-  float specBroad = ggxSpecular(N, V, L, roughness);
-  float specSharp = ggxSpecular(N, V, L, 0.09) * 0.45;
-  vec3 specTint   = mix(vec3(1.0), albedo * 1.45 + 0.25, armorMetal * 0.62);
-  vec3 specular   = (specBroad * 0.65 + specSharp * (0.35 + 0.65 * armorMetal)) * specTint * uLightColor * NdotL * shadow;
+  float slopeMag  = length(N.xy);
+  float bevelMask = smoothstep(0.14, 0.68, slopeMag);
+  float inkGuard  = smoothstep(0.05, 0.24, luma);                   // Black-ink overprint stays jet-black
+  float hiGuard   = 1.0 - smoothstep(0.79, 0.97, luma) * 0.80;      // Protects bright whites/yellows from clipping
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.1);
-  vec3 rimDir = normalize(vec3(-uLightPos.x, -uLightPos.y * 0.6, 0.65));
+  // Porcelain skin detector prevents plastic oil spots on smooth character faces/cheeks
+  float skinHue = step(albedo.g, albedo.r) * step(albedo.b, albedo.g)
+                * (1.0 - smoothstep(0.14, 0.34, albedo.r - albedo.b))
+                * smoothstep(0.38, 0.84, luma);
+  float skinGuard  = clamp(skinHue * (1.0 - smoothstep(0.18, 0.36, slopeMag)), 0.0, 1.0);
+  float specSafety = 1.0 - skinGuard * 0.82;
+
+  vec3 rimDir   = normalize(vec3(-uLightPos.x, -uLightPos.y * 0.6, 0.65));
   float rimAlign = clamp(dot(N, rimDir) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 rimLight = uRimColor * fresnel * (0.28 + 0.72 * rimAlign) * (0.35 + 0.65 * mask) * uLightPower * 0.55;
+  float fresnel  = pow(1.0 - max(dot(N, V), 0.0), 3.2);
 
   if (uDebugMode == 6) {
-    vec3 clayBase = mix(vec3(0.42, 0.44, 0.48), vec3(0.76, 0.78, 0.84), mask);
-    vec3 clay = clayBase * (0.22 + wrapDiff * shadow * uLightPower * atten * 0.95)
-              + vec3(1.0, 0.96, 0.90) * (specBroad * 0.55 + specSharp * 0.4) * NdotL * shadow * atten
-              + rimLight * 0.8;
-    clay = clay / (clay + vec3(0.65));
-    gl_FragColor = vec4(pow(clay, vec3(0.95)), 1.0);
+    float clayMetal = clamp(mask * (0.35 + 0.65 * bevelMask) * uMetallic, 0.0, 1.0);
+    float claySpecB = ggxSpecular(N, V, L, mix(0.42, 0.16, clayMetal));
+    float claySpecS = ggxSpecular(N, V, L, 0.09) * 0.42;
+    vec3 clayBase = mix(vec3(0.40, 0.42, 0.47), vec3(0.75, 0.78, 0.84), mask);
+    vec3 clay = clayBase * (0.24 + wrapDiff * shadow * uLightPower * atten * 0.96)
+              + vec3(1.0, 0.96, 0.90) * (claySpecB * 0.5 + claySpecS * 0.4) * NdotL * shadow * atten
+              + uRimColor * fresnel * (0.3 + 0.7 * rimAlign) * (0.35 + 0.65 * mask) * 0.38;
+    clay = clay / (clay + vec3(0.68));
+    vec3 clayOut = pow(clay, vec3(0.95));
+    if (lensOpen > 0.005) {
+      float bRing = smoothstep(0.0045, 0.0012, abs(rLens - lensR));
+      clayOut = mix(clayOut, vec3(0.85, 0.92, 1.0), bRing * 0.9);
+    }
+    gl_FragColor = vec4(clayOut, 1.0);
     return;
   }
 
-  vec3 keyDiff = uLightColor * wrapDiff * shadow * atten * spotBeam * uLightPower;
-  vec3 litColor = albedo * (uAmbient + keyDiff * 0.86) + specular * atten * uLightPower * 0.72 + rimLight;
+  vec3 H = normalize(V + L);
+  float ndh = max(dot(N, H), 0.0);
+  float diag = dot(pomUv, vec2(0.72, 0.69));
+  float normalWarp = dot(N.xy, vec2(0.72, -0.58));
+  float phase = diag * 1.55 + normalWarp * 0.80 + uTilt.x * 1.48 - uTilt.y * 1.18;
 
-  vec3 foilGlow = vec3(0.0);
-  if (uFoil > 0.001 && uFoilMode != 3) {
-    vec3 H = normalize(V + L);
-    float ndh = max(dot(N, H), 0.0);
-    float inkGuard = 0.24 + 0.76 * smoothstep(0.06, 0.48, luma);
-    float diag = dot(pomUv, vec2(0.72, 0.69));
-    float normalWarp = dot(N.xy, vec2(0.85, -0.70));
-    float phase = diag * 1.65 + normalWarp * 0.95 + uTilt.x * 1.55 - uTilt.y * 1.25;
+  // Angle-awakened factor: calm, crystal-clear artwork at 0° rest; ignites smoothly on tilt or light move
+  float tiltMag = length(uTilt);
+  float lightShift = length(uLightPos.xy - vec2(0.45, 0.55));
+  float motionShift = tiltMag + lightShift * 0.52;
+  float angleWake = smoothstep(0.02, 0.52, motionShift);
 
-    if (uFoilMode == 0) {
-      vec3 rainbow = holoSpectrum(phase);
-      rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.25);
-      float beam1 = exp(-pow((diag - 0.52 + uTilt.x * 0.36 - uTilt.y * 0.28), 2.0) * 26.0);
-      float beam2 = exp(-pow((diag - 0.18 + uTilt.x * 0.28 - uTilt.y * 0.20), 2.0) * 38.0) * 0.55;
-      float bgRibbon = (1.0 - mask * 0.78) * (0.08 + 0.92 * (beam1 + beam2));
-      float ridgeCatch = pow(ndh, 11.0) * 1.15 + fresnel * 0.62 + smoothstep(0.55, 0.95, sat) * beam1 * 0.28;
-      float armorFoil = mask * ridgeCatch * (0.45 + 0.55 * armorMetal);
-      float sparkle = cosmosSparkle(pomUv, uTilt, mask * 0.65) * (0.45 + 0.55 * beam1);
-      vec3 prism = rainbow * (bgRibbon * 0.62 + armorFoil * 0.95) * mix(vec3(1.0), albedo * 1.5 + 0.25, 0.38);
-      foilGlow = prism * inkGuard + mix(vec3(1.0), rainbow, 0.5) * sparkle * 0.75;
-    } else if (uFoilMode == 1) {
-      vec3 opal = holoSpectrum(phase * 0.85 + 0.18);
-      float stars = cosmosSparkle(pomUv, uTilt, mask * 0.55);
-      float sweep = exp(-pow((diag - 0.5 + uTilt.x * 0.34 - uTilt.y * 0.26), 2.0) * 20.0);
-      foilGlow = mix(vec3(1.0, 0.98, 0.92), opal, 0.45) * stars * 1.45
-               + opal * (sweep * (1.0 - mask * 0.65) * 0.34 + fresnel * 0.42) * inkGuard;
-    } else if (uFoilMode == 2) {
-      float fineBrushed = 0.86 + 0.14 * sin((pomUv.x * 520.0 - pomUv.y * 260.0) + N.x * 18.0);
-      vec3 gold = mix(vec3(1.0, 0.76, 0.28), vec3(1.0, 0.95, 0.72), pow(ndh, 5.0));
-      float sheen = exp(-pow((diag - 0.5 + uTilt.x * 0.38 - uTilt.y * 0.28), 2.0) * 22.0);
-      foilGlow = gold * ((sheen * 0.75 + pow(ndh, 10.0) * 1.05) * fineBrushed + fresnel * 0.45) * (0.42 + 0.58 * mask) * inkGuard;
+  vec3 shadedColor = vec3(0.0);
+
+  if (uRenderStyle == 1) {
+    // Fine-Art Matte Portrait Mode: satin 3D relief & depth separation, ultra-gentle highlights
+    float relDot = dot(N, L);
+    float sculptDiff = smoothstep(-0.28, 0.84, relDot);
+    float shadeFloor = mix(0.78, 0.66, clamp(uLightPower * 0.58, 0.0, 1.0));
+    float sculptShade = mix(shadeFloor, 1.03, mix(0.46 + 0.54 * sculptDiff, sculptDiff, mask));
+
+    float reliefCast = mix(1.0, shadow, mix(0.34, 0.72, mask));
+    vec3 shadowTint = mix(vec3(0.93, 0.95, 0.99), vec3(1.0), reliefCast);
+    float depthPop = mix(0.87, 1.03, smoothstep(0.08, 0.82, hitDepth));
+    float bgRecede = mix(0.91, 1.0, smoothstep(0.15, 0.85, mask));
+
+    shadedColor = albedo * sculptShade * reliefCast * shadowTint * mix(1.0, depthPop * bgRecede, 0.68);
+
+    float ridgeOnly = smoothstep(0.34, 0.78, slopeMag);
+    float metalCatch = clamp(mask * ridgeOnly * uMetallic, 0.0, 1.0);
+    float softSpec = ggxSpecular(N, V, L, 0.28) * metalCatch * NdotL * 0.20 * uLightPower * shadow;
+    shadedColor += mix(vec3(1.0), uLightColor, 0.5) * min(softSpec, 0.16) * hiGuard * specSafety
+                 + uRimColor * fresnel * ridgeOnly * mask * (0.35 + 0.65 * rimAlign) * 0.16 * hiGuard * specSafety;
+
+    if (uEtch > 0.001) {
+      float etchSweep = exp(-pow((diag - 0.50 + uTilt.x * 0.42 - uTilt.y * 0.30), 2.0) * 28.0);
+      float etchGlint = microRidge * (etchSweep * 0.55 + pow(ndh, 10.0) * 0.45) * (1.0 - mask * 0.68);
+      shadedColor += mix(vec3(1.0, 0.97, 0.90), holoSpectrum(phase), 0.32) * etchGlint * uEtch * angleWake * 0.14 * inkGuard * hiGuard;
     }
 
-    float angleWake = clamp(0.18 + length(uTilt) * 1.0 + pow(ndh, 4.0) * 0.5, 0.0, 1.3);
-    litColor += foilGlow * uFoil * angleWake * 0.62;
+    if (uFoil > 0.001 && uFoilMode != 3) {
+      vec3 subtleFoil = vec3(0.0);
+      float bgZone = 1.0 - mask * 0.86;
+      float beam = exp(-pow((diag - 0.50 + uTilt.x * 0.40 - uTilt.y * 0.28), 2.0) * 32.0);
+      if (uFoilMode == 0) {
+        vec3 rainbow = mix(vec3(1.0), holoSpectrum(phase), 0.65);
+        subtleFoil = rainbow * (beam * bgZone * 0.22 + pow(ndh, 14.0) * metalCatch * 0.30);
+      } else if (uFoilMode == 1) {
+        float stars = cosmosSparkle(pomUv, uTilt, mask * 0.85, quadAspect);
+        float orbs  = cosmosOrbs(pomUv, uTilt, mask, quadAspect);
+        vec3 opal   = mix(vec3(1.0, 0.99, 0.95), holoSpectrum(phase * 0.8 + 0.15), 0.42);
+        subtleFoil = opal * (stars * 0.38 + orbs * 0.18 + beam * bgZone * 0.10);
+      } else if (uFoilMode == 2) {
+        vec3 gold = mix(vec3(1.0, 0.84, 0.44), vec3(1.0, 0.96, 0.82), pow(ndh, 6.0));
+        subtleFoil = gold * (beam * bgZone * 0.18 + pow(ndh, 12.0) * metalCatch * 0.34);
+      } else if (uFoilMode == 4) {
+        vec3 pearl = mix(vec3(1.0, 0.95, 0.86), holoSpectrum(phase + microRidge * 0.25), 0.48);
+        subtleFoil = pearl * microRidge * (beam * 0.65 + pow(ndh, 8.0) * 0.45) * (bgZone + ridgeOnly * mask * 0.45) * 0.32;
+      }
+      shadedColor += subtleFoil * uFoil * (0.06 + 0.94 * angleWake) * inkGuard * hiGuard * specSafety;
+    }
+  } else {
+    // Collector TCG Mode (default): deep true darks, crisp bevel-gated chroma metallic GGX, tactile SAR craft
+    float relDot = dot(N, L);
+    float diffCurve = smoothstep(-0.32, 0.86, relDot);
+    float shadowMix = mix(1.0, shadow, mix(0.30, 0.82, mask));
+    float baseFloor = clamp(uAmbient + 0.28, 0.46, 0.84);
+    float lightGain = clamp(0.90 + 0.15 * uLightPower * atten * spotBeam, 0.90, 1.12);
+    float sculpt = mix(baseFloor, lightGain, mix(0.54 + 0.46 * diffCurve, diffCurve, mask));
+
+    // Figure-ground 3D atmospheric depth separation (background stays deep & rich, hero pops forward)
+    float depthSep = mix(0.91, 1.04, smoothstep(0.08, 0.86, hitDepth));
+    float bgCalm   = mix(0.94, 1.0, mask);
+    vec3 shadowTint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadowMix * (0.4 + 0.6 * diffCurve));
+
+    shadedColor = albedo * sculpt * shadowMix * depthSep * bgCalm * shadowTint;
+
+    // Bevel-gated, chroma-tinted GGX metallic specular (ZERO white fog on mask=0 sky/eclipse/moon!)
+    float metalMask = clamp(mask * (0.14 + 0.86 * bevelMask) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * uMetallic, 0.0, 1.0);
+    float roughness = mix(0.36, 0.12, metalMask);
+    float specBroad = ggxSpecular(N, V, L, roughness) * metalMask;
+    float specSharp = ggxSpecular(N, V, L, 0.082) * metalMask * bevelMask * 0.58;
+    vec3 metalTint  = mix(uLightColor, albedo * 1.32 + vec3(0.10), 0.62);
+    vec3 specContrib = (specBroad * 0.36 + specSharp * 0.44) * metalTint * NdotL * shadow * atten * uLightPower;
+    shadedColor += min(specContrib, vec3(0.44)) * inkGuard * hiGuard * specSafety;
+
+    // Sculpted silhouette Fresnel rim light (confined to hero bevels, zero flat wash)
+    vec3 rimContrib = uRimColor * fresnel * mask * (0.22 + 0.78 * bevelMask) * (0.28 + 0.72 * rimAlign)
+                    * min(uLightPower, 1.65) * 0.26 * hiGuard * specSafety;
+    shadedColor += rimContrib;
+
+    // Spot-UV Selective Gloss & Chromatic Crystal Dispersion on saturated gems, eyes, fire & lightning
+    float spotUvMask = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skinGuard);
+    if (spotUvMask > 0.01) {
+      vec3 prismGlint = holoSpectrum(phase + 0.22);
+      float crystalCatch = pow(ndh, 16.0) * (0.30 + 0.70 * angleWake);
+      shadedColor += mix(vec3(1.0), prismGlint, 0.65) * crystalCatch * spotUvMask * 0.34 * hiGuard;
+    }
+
+    // Tactile SAR Micro-Etched Ridge Shimmer (subtle physical groove catch when tilted)
+    if (uEtch > 0.001) {
+      float etchBand1 = exp(-pow((diag - 0.50 + uTilt.x * 0.44 - uTilt.y * 0.32), 2.0) * 24.0);
+      float etchBand2 = exp(-pow((diag - 0.16 + uTilt.x * 0.34 - uTilt.y * 0.24), 2.0) * 34.0) * 0.55;
+      float etchZone  = (1.0 - mask * 0.62) + bevelMask * mask * 0.55;
+      float ridgeCatch = microRidge * (etchBand1 + etchBand2 + pow(ndh, 11.0) * 0.45) * etchZone;
+      vec3 etchTint = mix(vec3(1.0, 0.95, 0.84), holoSpectrum(phase + microRidge * 0.18), 0.38);
+      shadedColor += etchTint * ridgeCatch * uEtch * (0.08 + 0.92 * angleWake) * 0.22 * inkGuard * hiGuard * specSafety;
+    }
+
+    // Collector Holographic Foil Finishes (angle-awakened, black-ink protected, background-first)
+    if (uFoil > 0.001 && uFoilMode != 3) {
+      vec3 foilGlow = vec3(0.0);
+      float bgFoilZone = 1.0 - mask * 0.80;
+      float beam1 = exp(-pow((diag - 0.50 + uTilt.x * 0.42 - uTilt.y * 0.32), 2.0) * 28.0);
+      float beam2 = exp(-pow((diag - 0.16 + uTilt.x * 0.32 - uTilt.y * 0.22), 2.0) * 40.0) * 0.55;
+
+      if (uFoilMode == 0) {
+        // Prism Diffraction: crisp spectral bands on recessed foil + razor bevels on hero armor
+        vec3 rainbow = holoSpectrum(phase);
+        rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.22);
+        float bgRibbon = bgFoilZone * (beam1 + beam2) * 0.58;
+        float heroBevelFoil = mask * bevelMask * (pow(ndh, 11.0) * 0.98 + fresnel * 0.40) * (0.35 + 0.65 * metalMask);
+        vec3 tintMix = mix(vec3(1.0), albedo * 1.35 + vec3(0.20), 0.35);
+        foilGlow = rainbow * (bgRibbon + heroBevelFoil * 0.74) * tintMix;
+      } else if (uFoilMode == 1) {
+        // Vintage Cosmos Holo: 2-plane 4-point starlight + classic WotC circular holo bokeh discs
+        vec3 opal = holoSpectrum(phase * 0.85 + 0.16);
+        float stars = cosmosSparkle(pomUv, uTilt, mask * 0.65, quadAspect);
+        float orbs  = cosmosOrbs(pomUv, uTilt, mask, quadAspect);
+        foilGlow = mix(vec3(1.0, 0.98, 0.92), opal, 0.48) * stars * 1.15
+                 + mix(opal, vec3(0.75, 0.94, 1.0), 0.32) * orbs * 0.52
+                 + opal * (beam1 * bgFoilZone * 0.26 + fresnel * mask * bevelMask * 0.32);
+      } else if (uFoilMode == 2) {
+        // 24K Gilded Etch: Nyquist-safe anisotropic brushed liquid gold on armor ridges & warm reliefs
+        float fineBrushed = 0.92 + 0.08 * sin((pomUv.x * 112.0 - pomUv.y * 64.0) + N.x * 8.0);
+        vec3 gold = mix(vec3(1.0, 0.78, 0.28), vec3(1.0, 0.96, 0.76), pow(ndh, 5.0));
+        float goldZone = bgFoilZone * 0.42 + mask * (0.22 + 0.78 * bevelMask) * 0.88;
+        foilGlow = gold * ((beam1 * 0.58 + pow(ndh, 10.0) * 0.95) * fineBrushed + fresnel * bevelMask * 0.32) * goldZone;
+      } else if (uFoilMode == 4) {
+        // SAR Textured Etch: Japanese full-art topographic silk relief with champagne-opal sheen
+        vec3 sarRainbow = mix(vec3(1.0, 0.96, 0.88), holoSpectrum(phase + microRidge * 0.20), 0.54);
+        float sarSweep  = beam1 * 0.85 + beam2 * 0.58 + pow(ndh, 9.0) * 0.50;
+        float sarZone   = bgFoilZone * 0.72 + mask * (0.18 + 0.82 * bevelMask) * 0.75;
+        foilGlow = sarRainbow * (0.18 + 0.82 * microRidge) * sarSweep * sarZone * 0.58;
+      }
+
+      shadedColor += foilGlow * uFoil * (0.06 + 0.94 * angleWake) * 0.62 * inkGuard * hiGuard * specSafety;
+    }
+
+    // Narrow diagonal UV-varnish clear-coat glint ONLY while tilting (zero stationary center fog!)
+    float clearCoatBand = exp(-pow((diag - 0.50 + uTilt.x * 0.52 - uTilt.y * 0.38) * 9.5, 2.0));
+    shadedColor += mix(vec3(1.0), holoSpectrum(uTilt.x + baseUv.y), uFoil * 0.24) * clearCoatBand * angleWake * 0.11 * hiGuard;
+
+    // Ultra-thin directional diamond-cut chamfer glint strictly on the tilted light-facing border
+    vec2 edgeVec = baseUv - 0.5;
+    float edgeAlign = clamp(dot(normalize(edgeVec + vec2(1e-4)), vec2(-uTilt.x, uTilt.y) + L.xy * 0.25), 0.0, 1.0);
+    float thinChamfer = smoothstep(0.0085, 0.0012, min(min(baseUv.x, 1.0 - baseUv.x), min(baseUv.y, 1.0 - baseUv.y)));
+    shadedColor += mix(vec3(1.0, 0.92, 0.74), uRimColor, 0.42) * thinChamfer * edgeAlign * angleWake * 0.30 * rev;
   }
 
-  vec3 cardN = normalize(vec3(uTilt.x * 0.08, -uTilt.y * 0.08, 1.0));
-  float glaze = pow(max(dot(cardN, normalize(V + L)), 0.0), 54.0) * 0.22 * uLightPower;
-  litColor += mix(vec3(1.0), holoSpectrum(uTilt.x + vUv.y), uFoil * 0.28) * glaze;
+  // Saturation-preserving soft highlight shoulder above 0.84 (1:1 true darks & rich midtones, zero chalkiness)
+  shadedColor = max(vec3(0.0), shadedColor);
+  vec3 hiPeak = max(shadedColor - vec3(0.84), vec3(0.0));
+  shadedColor = min(shadedColor, vec3(0.84)) + hiPeak / (1.0 + hiPeak * 2.4);
 
-  litColor = max(vec3(0.0), litColor);
-  litColor = (litColor * (2.51 * litColor + 0.03)) / (litColor * (2.43 * litColor + 0.59) + 0.14);
-  litColor = mix(albedo * 0.25 + litColor * 0.75, litColor, 0.82);
-
-  float frameRim = smoothstep(0.022, 0.004, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
-  litColor += mix(vec3(0.95, 0.86, 0.66), uRimColor, 0.45) * frameRim * (0.22 + 0.35 * min(length(uTilt), 1.2)) * rev;
-
-  vec3 flat2D = sampleAlbedo(vUv);
+  // Flat 2D reference (for 2D->3D awakening wave & live 2D|3D split comparison)
+  vec3 flat2D = sampleAlbedo(baseUv);
   float diagCoord = vUv.x * 0.55 + (1.0 - vUv.y) * 0.45;
   float waveEdge = smoothstep(uWavePos - 0.14, uWavePos + 0.02, diagCoord);
   float localReveal = (uWavePos > -0.35 && uWavePos < 1.45) ? (1.0 - waveEdge) * rev : rev;
@@ -313,8 +505,40 @@ void main() {
     ? exp(-pow((diagCoord - uWavePos) * 26.0, 2.0)) * rev
     : 0.0;
 
-  vec3 finalColor = mix(flat2D, litColor, localReveal);
-  finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scanGlow * 0.95;
+  vec3 finalColor = mix(flat2D, shadedColor, localReveal);
+  finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.45) * scanGlow * 0.88;
+
+  // Live 2D | 3D Split-Screen Compare Mode (uDebugMode == 7)
+  if (uDebugMode == 7) {
+    float splitSide = smoothstep(uSplitPos - 0.0018, uSplitPos + 0.0018, vUv.x);
+    finalColor = mix(flat2D, shadedColor, splitSide);
+    float lineGlow = exp(-abs(vUv.x - uSplitPos) * 260.0);
+    float lineCore = smoothstep(0.0022, 0.0005, abs(vUv.x - uSplitPos));
+    vec2 knobD = vec2((vUv.x - uSplitPos) * quadAspect, vUv.y - 0.5);
+    float diamond = smoothstep(0.021, 0.017, abs(knobD.x) + abs(knobD.y));
+    float diamondIn = smoothstep(0.011, 0.008, abs(knobD.x) + abs(knobD.y));
+    finalColor += mix(vec3(0.45, 0.88, 1.0), vec3(1.0, 0.88, 0.58), 0.5) * lineGlow * 0.38;
+    finalColor = mix(finalColor, vec3(1.0, 0.96, 0.86), clamp(max(lineCore, diamond - diamondIn * 0.78), 0.0, 1.0));
+  }
+
+  // Optical Jeweler's Loupe Bezel, Glass Reflection Arc & Exterior Drop Shadow
+  if (lensOpen > 0.005) {
+    if (rLens >= lensR) {
+      float extShadow = smoothstep(lensR, lensR + 0.024, rLens);
+      finalColor *= mix(0.68, 1.0, extShadow);
+    } else {
+      float glassArc = smoothstep(0.76, 0.98, rLens / max(lensR, 0.001))
+                     * clamp(dot(normalize(dLensVec + vec2(1e-5)), vec2(-0.65, 0.76)), 0.0, 1.0);
+      finalColor += vec3(0.86, 0.94, 1.0) * glassArc * 0.14;
+    }
+    float ringDist = abs(rLens - lensR);
+    float outerBezel = smoothstep(0.0045, 0.0012, ringDist);
+    float innerLine  = smoothstep(0.0022, 0.0004, abs(rLens - (lensR - 0.0055)));
+    float bezelAng   = 0.5 + 0.5 * cos(atan(dLensVec.y, dLensVec.x) * 2.0 - 1.1 + uTilt.x * 2.0);
+    vec3 bezelCol    = mix(vec3(0.48, 0.86, 1.0), vec3(1.0, 0.88, 0.56), bezelAng);
+    finalColor = mix(finalColor, bezelCol, outerBezel * 0.92);
+    finalColor += vec3(1.0, 0.97, 0.88) * innerLine * 0.32;
+  }
 
   gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
 }
@@ -363,7 +587,6 @@ const CARD_BACKS = {
   <rect width="400" height="600" fill="url(#gmBg)"/>
   <rect width="400" height="600" fill="url(#gmDots)"/>
 
-  <!-- Subtle Radial Starburst Beams -->
   <g transform="translate(200, 290)" stroke="url(#gmFrame)" opacity="0.16" stroke-width="1">
     <line x1="0" y1="-210" x2="0" y2="210"/>
     <line x1="-165" y1="0" x2="165" y2="0"/>
@@ -371,11 +594,9 @@ const CARD_BACKS = {
     <line x1="130" y1="-130" x2="-130" y2="130"/>
   </g>
 
-  <!-- Double Sapphire-Prism Collector Frame -->
   <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#gmFrame)" stroke-width="2.2" opacity="0.92"/>
   <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#gmFrame)" stroke-width="0.9" opacity="0.48"/>
 
-  <!-- Four Corner Micro Gemini Sparkles -->
   <g fill="url(#gmFrame)" opacity="0.9">
     <path d="M44,34 C44.5,41 47,43.5 54,44 C47,44.5 44.5,47 44,54 C43.5,47 41,44.5 34,44 C41,43.5 43.5,41 44,34 Z"/>
     <path d="M356,34 C356.5,41 359,43.5 366,44 C359,44.5 356.5,47 356,54 C355.5,47 353,44.5 346,44 C353,43.5 355.5,41 356,34 Z"/>
@@ -383,39 +604,29 @@ const CARD_BACKS = {
     <path d="M356,546 C356.5,553 359,555.5 366,556 C359,556.5 356.5,559 356,566 C355.5,559 353,556.5 346,556 C353,555.5 355.5,553 356,546 Z"/>
   </g>
 
-  <!-- Central Gemini Medallion Crest -->
   <g transform="translate(200, 290)">
     <circle r="158" fill="url(#gmGlow)"/>
-
-    <!-- Precision Celestial Orbit Rings -->
     <circle r="136" fill="none" stroke="url(#gmFrame)" stroke-width="1.0" opacity="0.34"/>
     <circle r="122" fill="none" stroke="url(#gmFrame)" stroke-width="1.7" opacity="0.72"/>
     <circle r="112" fill="none" stroke="#9acdff" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.58"/>
     <ellipse rx="146" ry="54" transform="rotate(-28)" fill="none" stroke="url(#gmOrbit)" stroke-width="1.35"/>
     <ellipse rx="146" ry="54" transform="rotate(28)" fill="none" stroke="url(#gmOrbit)" stroke-width="1.1" opacity="0.75"/>
 
-    <!-- Orbiting Constellation Nodes -->
     <circle cx="-116" cy="-54" r="3.2" fill="#8ae2ff"/>
     <circle cx="118" cy="52" r="2.8" fill="#ffb899"/>
     <circle cx="0" cy="-122" r="3.5" fill="#e5f4ff"/>
     <circle cx="0" cy="122" r="3.5" fill="#ffd99e"/>
 
-    <!-- Outer Halo Silhouette of Gemini Sparkle -->
     <path d="M0,-106 C5,-36 36,-5 106,0 C36,5 5,36 0,106 C-5,36 -36,5 -106,0 C-36,-5 -5,-36 0,-106 Z"
           fill="rgba(116,166,255,0.14)" stroke="url(#gmFrame)" stroke-width="1.2" opacity="0.78"/>
-
-    <!-- Signature Sculpted Gemini 4-Point Sparkle -->
     <path d="M0,-90 C3,-29 29,-3 90,0 C29,3 3,29 0,90 C-3,29 -29,3 -90,0 C-29,-3 -3,-29 0,-90 Z"
           fill="url(#gmStar)" stroke="rgba(255,255,255,0.72)" stroke-width="1.6"/>
-
-    <!-- Faceted Crystal Bevel Highlights inside the Gemini Star -->
     <path d="M0,-90 C3,-29 29,-3 90,0 L0,0 Z" fill="rgba(255,255,255,0.22)"/>
     <path d="M0,90 C-3,29 -29,3 -90,0 L0,0 Z" fill="rgba(8,14,38,0.24)"/>
     <path d="M0,-50 C2,-16 16,-2 50,0 C16,2 2,16 0,50 C-2,16 -16,2 -50,0 C-16,-2 -2,-16 0,-50 Z"
           fill="rgba(255,255,255,0.24)" stroke="rgba(255,255,255,0.55)" stroke-width="0.9"/>
     <circle r="7" fill="#ffffff" opacity="0.95"/>
 
-    <!-- Companion Mini Gemini Sparkles (Duo Accent) -->
     <g transform="translate(76, -74) scale(0.28)">
       <path d="M0,-90 C3,-29 29,-3 90,0 C29,3 3,29 0,90 C-3,29 -29,3 -90,0 C-29,-3 -3,-29 0,-90 Z"
             fill="#b8ecff" stroke="#ffffff" stroke-width="3"/>
@@ -426,11 +637,9 @@ const CARD_BACKS = {
     </g>
   </g>
 
-  <!-- Collector Stamps -->
   <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif">
     <text x="200" y="76" font-size="11.5" font-weight="800" letter-spacing="4.4" fill="#dcedff">GEMINI NANO BANANA 3</text>
     <text x="200" y="96" font-size="8.5" font-weight="600" letter-spacing="3.6" fill="#89b8ff" opacity="0.86">SINGLE-IMAGE 2×2 G-BUFFER</text>
-
     <text x="200" y="494" font-size="11" font-weight="700" letter-spacing="5.2" fill="#f7deb0">BANANA RELIGHT CARD</text>
     <text x="200" y="514" font-size="8.5" font-weight="600" letter-spacing="3.2" fill="#a8c2f0" opacity="0.78">POM 3D · GGX PBR · ZERO-DEP WEBGL</text>
   </g>
@@ -515,11 +724,9 @@ const CARD_BACKS = {
   <rect width="400" height="600" fill="url(#cyBg)"/>
   <rect width="400" height="600" fill="url(#cyHex)"/>
 
-  <!-- Precision Tech Chamfer Border -->
   <path d="M36 16 H364 L384 36 V564 L364 584 H36 L16 564 V36 Z" fill="none" stroke="url(#cyNeon)" stroke-width="2" opacity="0.88"/>
   <path d="M44 26 H356 L374 44 V556 L356 574 H44 L26 556 V44 Z" fill="none" stroke="rgba(78,242,232,0.35)" stroke-width="1"/>
 
-  <!-- Corner HUD Reticles -->
   <g stroke="#4ef2e8" stroke-width="2" fill="none" opacity="0.9">
     <path d="M34 62 V38 L44 34 H68"/>
     <path d="M366 62 V38 L356 34 H332"/>
@@ -527,7 +734,6 @@ const CARD_BACKS = {
     <path d="M366 538 V562 L356 566 H332"/>
   </g>
 
-  <!-- Circuit Traces -->
   <g stroke="url(#cyNeon)" stroke-width="1.1" fill="none" opacity="0.45">
     <path d="M200 108 V162 M200 418 V474"/>
     <path d="M126 130 H156 L172 150 M274 130 H244 L228 150"/>
@@ -538,24 +744,20 @@ const CARD_BACKS = {
     <circle cx="274" cy="452" r="2.5" fill="#c084fc"/>
   </g>
 
-  <!-- Central Isometric 3D Prism Cube Emblem -->
   <g transform="translate(200, 290)">
     <polygon points="0,-124 107,-62 107,62 0,124 -107,62 -107,-62" fill="rgba(8,22,36,0.65)" stroke="url(#cyNeon)" stroke-width="1.8"/>
     <polygon points="0,-104 90,-52 90,52 0,104 -90,52 -90,-52" fill="none" stroke="rgba(78,242,232,0.4)" stroke-width="1" stroke-dasharray="5 4"/>
 
-    <!-- Outer Isometric Cube -->
     <polygon points="0,-78 68,-39 0,0 -68,-39" fill="rgba(78,242,232,0.18)" stroke="#67f5ec" stroke-width="1.6"/>
     <polygon points="-68,-39 0,0 0,78 -68,39" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.6"/>
     <polygon points="68,-39 0,0 0,78 68,39" fill="rgba(192,132,252,0.18)" stroke="#c084fc" stroke-width="1.6"/>
 
-    <!-- Inner Glowing Core Cube -->
     <polygon points="0,-36 31,-18 0,0 -31,-18" fill="rgba(255,255,255,0.42)"/>
     <polygon points="-31,-18 0,0 0,36 -31,18" fill="rgba(78,242,232,0.34)"/>
     <polygon points="31,-18 0,0 0,36 31,18" fill="rgba(192,132,252,0.38)"/>
     <circle r="4.5" fill="#ffffff"/>
   </g>
 
-  <!-- Technical Telemetry Stamps -->
   <g text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
     <text x="200" y="72" font-size="11" font-weight="700" letter-spacing="4" fill="#6ff7ef">G-BUFFER // PRISM MATRIX</text>
     <text x="200" y="92" font-size="8.5" letter-spacing="2.6" fill="#7ec8f8" opacity="0.8">POM-32+6 · GGX-BRDF · 2×2 ATLAS</text>
@@ -583,7 +785,6 @@ const CARD_BACKS = {
       <stop offset="55%" stop-color="#ff9eb8"/>
       <stop offset="100%" stop-color="#e35b7c"/>
     </linearGradient>
-    <!-- Traditional Japanese Seigaiha (青海波) Gold Wave Pattern -->
     <pattern id="skWaves" width="40" height="20" patternUnits="userSpaceOnUse">
       <path d="M0 20 A20 20 0 0 1 40 20 M6 20 A14 14 0 0 1 34 20 M12 20 A8 8 0 0 1 28 20" fill="none" stroke="rgba(240,190,99,0.14)" stroke-width="0.9"/>
       <path d="M-20 10 A20 20 0 0 1 20 10 M20 10 A20 20 0 0 1 60 10" fill="none" stroke="rgba(240,190,99,0.10)" stroke-width="0.9"/>
@@ -592,11 +793,9 @@ const CARD_BACKS = {
   <rect width="400" height="600" fill="url(#skBg)"/>
   <rect width="400" height="600" fill="url(#skWaves)"/>
 
-  <!-- Double Imperial Gold Lacquer Frame -->
   <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#skGold)" stroke-width="2.4" opacity="0.92"/>
   <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#skGold)" stroke-width="1" opacity="0.65"/>
 
-  <!-- Traditional Cloud/Corner Brackets -->
   <g stroke="url(#skGold)" fill="none" stroke-width="1.6" opacity="0.9">
     <path d="M32 68 V36 Q32 32 36 32 H68 M40 54 V40 H54"/>
     <path d="M368 68 V36 Q368 32 364 32 H332 M360 54 V40 H346"/>
@@ -604,13 +803,11 @@ const CARD_BACKS = {
     <path d="M368 532 V564 Q368 568 364 568 H332 M360 546 V560 H346"/>
   </g>
 
-  <!-- Central Imperial Sunburst & Sakura Crest -->
   <g transform="translate(200, 290)">
     <circle r="130" fill="none" stroke="url(#skGold)" stroke-width="1.1" opacity="0.45"/>
     <circle r="118" fill="rgba(24,4,10,0.52)" stroke="url(#skGold)" stroke-width="2.2" opacity="0.92"/>
     <circle r="106" fill="none" stroke="url(#skGold)" stroke-width="0.9" stroke-dasharray="3 4" opacity="0.72"/>
 
-    <!-- 5-Petal Sculpted Sakura Emblem -->
     <g fill="url(#skPetal)" stroke="url(#skGold)" stroke-width="1.5" opacity="0.92">
       <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z"/>
       <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(72)"/>
@@ -619,7 +816,6 @@ const CARD_BACKS = {
       <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(288)"/>
     </g>
 
-    <!-- Golden Stamen Core -->
     <circle r="20" fill="#230710" stroke="url(#skGold)" stroke-width="2"/>
     <circle r="8" fill="url(#skGold)"/>
     <g fill="#ffe8b0">
@@ -629,7 +825,6 @@ const CARD_BACKS = {
     </g>
   </g>
 
-  <!-- Floating Gold-Edged Petals -->
   <g fill="url(#skPetal)" opacity="0.62">
     <ellipse cx="96" cy="148" rx="9" ry="4.5" transform="rotate(-32 96 148)"/>
     <ellipse cx="312" cy="176" rx="8" ry="4" transform="rotate(28 312 176)"/>
@@ -637,7 +832,6 @@ const CARD_BACKS = {
     <ellipse cx="308" cy="436" rx="9" ry="4.5" transform="rotate(-24 308 436)"/>
   </g>
 
-  <!-- Imperial Gold Stamps -->
   <g fill="#fce2a6" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif">
     <text x="200" y="76" font-size="11" font-weight="700" letter-spacing="5.5" opacity="0.95">IMPERIAL FOIL EDITION</text>
     <text x="200" y="96" font-size="8.5" font-weight="600" letter-spacing="3.5" fill="#ffb8c8" opacity="0.82">SEIGAIHA GOLD · HOLO RELIGHT</text>
@@ -648,9 +842,12 @@ const CARD_BACKS = {
 };
 
 const BACK_STYLE_KEYS = Object.keys(CARD_BACKS);
+const FOIL_MAP = { prism: 0, cosmos: 1, gold: 2, pbr: 3, etch: 4 };
+const FOIL_NAMES = ['prism', 'cosmos', 'gold', 'pbr', 'etch'];
+const DEBUG_MAP = { final: 0, albedo: 1, depth: 2, normal: 3, mask: 4, quad: 5, clay: 6, compare: 7 };
+const DEBUG_NAMES = ['final', 'albedo', 'depth', 'normal', 'mask', 'quad', 'clay', 'compare'];
 
-const FOIL_MAP = { prism: 0, cosmos: 1, gold: 2, pbr: 3 };
-const DEBUG_MAP = { final: 0, albedo: 1, depth: 2, normal: 3, mask: 4, quad: 5, clay: 6 };
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 function parseHexColor(hex, fallback) {
   if (!hex || typeof hex !== 'string') return fallback;
@@ -661,80 +858,272 @@ function parseHexColor(hex, fallback) {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-function browserAntiTearProcess(img) {
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  const qW = Math.floor(w / 2);
-  const qH = Math.floor(h / 2);
+function rgbToHex(rgb) {
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0');
+  return `#${c(rgb[0])}${c(rgb[1])}${c(rgb[2])}`;
+}
 
-  const canvas = document.createElement('canvas');
-  canvas.width = qW * 2;
-  canvas.height = qH * 2;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, qW * 2, qH * 2);
+function boxBlurFloatFast(src, w, h, radius, passes = 2) {
+  if (radius < 1) return new Float32Array(src);
+  let cur = new Float32Array(src);
+  const tmp = new Float32Array(w * h);
+  const win = radius * 2 + 1;
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) sum += cur[row + (k < 0 ? 0 : k >= w ? w - 1 : k)];
+      for (let x = 0; x < w; x++) {
+        tmp[row + x] = sum / win;
+        const addX = x + radius + 1 < w ? x + radius + 1 : w - 1;
+        const remX = x - radius > 0 ? x - radius : 0;
+        sum += cur[row + addX] - cur[row + remX];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) sum += tmp[(k < 0 ? 0 : k >= h ? h - 1 : k) * w + x];
+      for (let y = 0; y < h; y++) {
+        cur[y * w + x] = sum / win;
+        const addY = y + radius + 1 < h ? y + radius + 1 : h - 1;
+        const remY = y - radius > 0 ? y - radius : 0;
+        sum += tmp[addY * w + x] - tmp[remY * w + x];
+      }
+    }
+  }
+  return cur;
+}
+
+function dilateMaxFast(src, w, h, radius) {
+  if (radius < 1) return new Float32Array(src);
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(w - 1, x + radius);
+      for (let k = x0; k <= x1; k++) {
+        const v = src[row + k];
+        if (v > m) m = v;
+      }
+      tmp[row + x] = m;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(h - 1, y + radius);
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let k = y0; k <= y1; k++) {
+        const v = tmp[k * w + x];
+        if (v > m) m = v;
+      }
+      out[y * w + x] = m;
+    }
+  }
+  return out;
+}
+
+function percentileNormField(arr, loP = 0.01, hiP = 0.99) {
+  const sample = [];
+  const stride = Math.max(1, Math.floor(arr.length / 24000));
+  for (let i = 0; i < arr.length; i += stride) sample.push(arr[i]);
+  sample.sort((a, b) => a - b);
+  const lo = sample[Math.floor(sample.length * loP)] ?? 0;
+  const hi = sample[Math.floor(sample.length * hiP)] ?? 1;
+  const span = Math.max(0.06, hi - lo);
+  const out = new Float32Array(arr.length);
+  for (let i = 0; i < arr.length; i++) out[i] = clamp01((arr[i] - lo) / span);
+  return out;
+}
+
+function detectCanvasGridBounds(data, W, H) {
+  const rowStd = (y, x0, x1) => {
+    let mean = 0;
+    const cnt = Math.max(1, x1 - x0);
+    for (let x = x0; x < x1; x += 2) {
+      const p = (y * W + x) * 4;
+      mean += (data[p] + data[p + 1] + data[p + 2]) / 3;
+    }
+    const samples = Math.max(1, Math.ceil(cnt / 2));
+    mean /= samples;
+    let v = 0;
+    for (let x = x0; x < x1; x += 2) {
+      const p = (y * W + x) * 4;
+      const d = (data[p] + data[p + 1] + data[p + 2]) / 3 - mean;
+      v += d * d;
+    }
+    return Math.sqrt(v / samples);
+  };
+  const colStd = (x, y0, y1) => {
+    let mean = 0;
+    const cnt = Math.max(1, y1 - y0);
+    for (let y = y0; y < y1; y += 2) {
+      const p = (y * W + x) * 4;
+      mean += (data[p] + data[p + 1] + data[p + 2]) / 3;
+    }
+    const samples = Math.max(1, Math.ceil(cnt / 2));
+    mean /= samples;
+    let v = 0;
+    for (let y = y0; y < y1; y += 2) {
+      const p = (y * W + x) * 4;
+      const d = (data[p] + data[p + 1] + data[p + 2]) / 3 - mean;
+      v += d * d;
+    }
+    return Math.sqrt(v / samples);
+  };
+
+  const maxOX = Math.floor(W * 0.02);
+  const maxOY = Math.floor(H * 0.02);
+  const flatThresh = 6.5;
+  let left = 0;
+  while (left < maxOX && colStd(left, 0, H) < flatThresh) left++;
+  let right = W - 1;
+  while (right > W - 1 - maxOX && colStd(right, 0, H) < flatThresh) right--;
+  let top = 0;
+  while (top < maxOY && rowStd(top, 0, W) < flatThresh) top++;
+  let bottom = H - 1;
+  while (bottom > H - 1 - maxOY && rowStd(bottom, 0, W) < flatThresh) bottom--;
+
+  const midX = Math.round((left + right) / 2);
+  const midY = Math.round((top + bottom) / 2);
+  const sX = Math.max(2, Math.floor(W * 0.01));
+  const sY = Math.max(2, Math.floor(H * 0.01));
+  let gx0 = midX, gx1 = midX;
+  for (let x = midX; x >= midX - sX; x--) { if (colStd(x, top, bottom) < flatThresh) gx0 = x; else break; }
+  for (let x = midX; x <= midX + sX; x++) { if (colStd(x, top, bottom) < flatThresh) gx1 = x + 1; else break; }
+  let gy0 = midY, gy1 = midY;
+  for (let y = midY; y >= midY - sY; y--) { if (rowStd(y, left, right) < flatThresh) gy0 = y; else break; }
+  for (let y = midY; y <= midY + sY; y++) { if (rowStd(y, left, right) < flatThresh) gy1 = y + 1; else break; }
+
+  const tx = gx1 - gx0 <= Math.floor(W * 0.015) ? { x0: gx0, x1: gx1 } : { x0: midX, x1: midX };
+  const ty = gy1 - gy0 <= Math.floor(H * 0.015) ? { y0: gy0, y1: gy1 } : { y0: midY, y1: midY };
+  const qW = Math.max(16, Math.min(tx.x0 - left, right + 1 - tx.x1));
+  const qH = Math.max(16, Math.min(ty.y0 - top, bottom + 1 - ty.y1));
+
+  return {
+    qW, qH,
+    rects: {
+      q1: { x: left, y: top, w: qW, h: qH },
+      q2: { x: tx.x1, y: top, w: qW, h: qH },
+      q3: { x: left, y: ty.y1, w: qW, h: qH },
+      q4: { x: tx.x1, y: ty.y1, w: qW, h: qH },
+    },
+  };
+}
+
+function browserAntiTearProcess(img) {
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = srcW;
+  srcCanvas.height = srcH;
+  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  srcCtx.drawImage(img, 0, 0, srcW, srcH);
+
+  const fullData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+  const grid = detectCanvasGridBounds(fullData, srcW, srcH);
+
+  const scale = grid.qW > 720 ? 720 / grid.qW : 1;
+  const qW = Math.max(32, Math.round(grid.qW * scale));
+  const qH = Math.max(32, Math.round(grid.qH * scale));
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = qW * 2;
+  outCanvas.height = qH * 2;
+  const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const { q1, q2, q3, q4 } = grid.rects;
+  ctx.drawImage(srcCanvas, q1.x, q1.y, q1.w, q1.h, 0, 0, qW, qH);
+  ctx.drawImage(srcCanvas, q2.x, q2.y, q2.w, q2.h, qW, 0, qW, qH);
+  ctx.drawImage(srcCanvas, q3.x, q3.y, q3.w, q3.h, 0, qH, qW, qH);
+  ctx.drawImage(srcCanvas, q4.x, q4.y, q4.w, q4.h, qW, qH, qW, qH);
+  // Immediately release temporary full-res Canvas2D backing store memory
+  srcCanvas.width = 0;
+  srcCanvas.height = 0;
 
   const dImg = ctx.getImageData(qW, 0, qW, qH);
+  const nImg = ctx.getImageData(0, qH, qW, qH);
   const mImg = ctx.getImageData(qW, qH, qW, qH);
-  const n = qW * qH;
-  const depth = new Float32Array(n);
-  const mask = new Float32Array(n);
-  let lo = 1, hi = 0;
+  const total = qW * qH;
+  const rawDepth = new Float32Array(total);
+  const rawMask = new Float32Array(total);
 
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < total; i++) {
     const p = i * 4;
-    const d = (0.299 * dImg.data[p] + 0.587 * dImg.data[p + 1] + 0.114 * dImg.data[p + 2]) / 255;
-    const m = (0.299 * mImg.data[p] + 0.587 * mImg.data[p + 1] + 0.114 * mImg.data[p + 2]) / 255;
-    depth[i] = d;
-    mask[i] = m;
-    if (d < lo) lo = d;
-    if (d > hi) hi = d;
+    rawDepth[i] = (0.299 * dImg.data[p] + 0.587 * dImg.data[p + 1] + 0.114 * dImg.data[p + 2]) / 255;
+    rawMask[i] = (0.299 * mImg.data[p] + 0.587 * mImg.data[p + 1] + 0.114 * mImg.data[p + 2]) / 255;
   }
 
-  const span = Math.max(0.08, hi - lo);
-  for (let i = 0; i < n; i++) depth[i] = Math.min(1, Math.max(0, (depth[i] - lo) / span));
+  const normDepth = percentileNormField(rawDepth, 0.01, 0.99);
+  const normMask = percentileNormField(rawMask, 0.02, 0.98);
 
-  const r = Math.max(2, Math.round(qW / 180));
-  const tmp = new Float32Array(n);
-  const out = new Float32Array(n);
-
-  for (let y = 0; y < qH; y++) {
-    const row = y * qW;
-    for (let x = 0; x < qW; x++) {
-      let sum = 0, cnt = 0, mx = 0;
-      const x0 = Math.max(0, x - r), x1 = Math.min(qW - 1, x + r);
-      for (let k = x0; k <= x1; k++) {
-        const v = depth[row + k];
-        sum += v; cnt++;
-        if (v > mx) mx = v;
-      }
-      tmp[row + x] = (sum / cnt) * 0.72 + mx * 0.28;
-    }
-  }
-  for (let y = 0; y < qH; y++) {
-    const y0 = Math.max(0, y - r), y1 = Math.min(qH - 1, y + r);
-    for (let x = 0; x < qW; x++) {
-      let sum = 0, cnt = 0;
-      for (let k = y0; k <= y1; k++) { sum += tmp[k * qW + x]; cnt++; }
-      const idx = y * qW + x;
-      out[idx] = Math.min(1, Math.max(0, (sum / cnt) * 0.9 + mask[idx] * 0.1));
+  const grad = new Float32Array(total);
+  for (let y = 1; y < qH - 1; y++) {
+    for (let x = 1; x < qW - 1; x++) {
+      const gx = normDepth[y * qW + x + 1] - normDepth[y * qW + x - 1];
+      const gy = normDepth[(y + 1) * qW + x] - normDepth[(y - 1) * qW + x];
+      grad[y * qW + x] = Math.hypot(gx, gy) * 2.0;
     }
   }
 
-  for (let i = 0; i < n; i++) {
-    const v = Math.round(out[i] * 255);
+  const dilR = Math.max(2, Math.round(qW / 170));
+  const dilated = dilateMaxFast(normDepth, qW, qH, dilR);
+  const cushioned = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const cliffW = clamp01((grad[i] - 0.16) * 1.8) * 0.65;
+    cushioned[i] = normDepth[i] * (1 - cliffW) + dilated[i] * cliffW;
+  }
+
+  const smoothR = Math.max(2, Math.round(qW / 160));
+  const softBase = boxBlurFloatFast(cushioned, qW, qH, smoothR, 2);
+  const wideBevel = boxBlurFloatFast(softBase, qW, qH, smoothR + 2, 2);
+  const cliffMask = boxBlurFloatFast(
+    Float32Array.from(grad, (g) => clamp01((g - 0.20) * 2.2)),
+    qW, qH, Math.max(2, smoothR), 1
+  );
+  const softMask = boxBlurFloatFast(normMask, qW, qH, dilR, 2);
+
+  const combined = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const bev = cliffMask[i] * 0.72;
+    const hBev = softBase[i] * (1 - bev) + wideBevel[i] * bev;
+    combined[i] = clamp01(hBev * 0.92 + softMask[i] * 0.12);
+  }
+  const finalDepth = percentileNormField(boxBlurFloatFast(combined, qW, qH, 1, 1), 0.005, 0.995);
+
+  for (let i = 0; i < total; i++) {
     const p = i * 4;
-    dImg.data[p] = dImg.data[p + 1] = dImg.data[p + 2] = v;
+    const dv = Math.round(finalDepth[i] * 255);
+    dImg.data[p] = dImg.data[p + 1] = dImg.data[p + 2] = dv;
     dImg.data[p + 3] = 255;
+
+    let nx = (nImg.data[p] / 255) * 2 - 1;
+    let ny = (nImg.data[p + 1] / 255) * 2 - 1;
+    let nz = Math.max(0.20, (nImg.data[p + 2] / 255) * 2 - 1);
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    nImg.data[p] = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
+    nImg.data[p + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
+    nImg.data[p + 2] = Math.max(0, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+    nImg.data[p + 3] = 255;
   }
+
   ctx.putImageData(dImg, qW, 0);
-  return canvas;
+  ctx.putImageData(nImg, 0, qH);
+  return outCanvas;
 }
 
 export class RelightCardElement extends HTMLElement {
   static observedAttributes = [
-    'src', 'back-src', 'back-style', 'depth', 'normal-scale', 'light-intensity', 'light-color', 'rim-color',
-    'ambient', 'metallic', 'shadow', 'foil', 'foil-mode', 'tilt-max', 'spin-mode',
-    'reveal', 'debug-mode', 'auto-smooth', 'auto-float', 'gyro', 'interactive'
+    'src', 'back-src', 'back-style', 'render-style', 'depth', 'normal-scale', 'light-intensity',
+    'light-color', 'rim-color', 'ambient', 'metallic', 'shadow', 'foil', 'foil-mode', 'etch',
+    'tilt-max', 'spin-mode', 'reveal', 'debug-mode', 'loupe', 'auto-smooth', 'auto-float', 'gyro', 'interactive'
   ];
 
   constructor() {
@@ -746,12 +1135,20 @@ export class RelightCardElement extends HTMLElement {
           display: block;
           position: relative;
           width: 100%;
-          aspect-ratio: 2 / 3;
+          aspect-ratio: var(--relight-aspect, 2 / 3);
           perspective: 1200px;
           touch-action: none;
           user-select: none;
           -webkit-user-select: none;
           cursor: grab;
+          outline: none;
+        }
+        :host(.loupe-on) {
+          cursor: crosshair;
+        }
+        :host(:focus-visible) .face-front,
+        :host(:focus-visible) .face-back {
+          box-shadow: 0 0 0 2px rgba(99, 216, 255, 0.85), 0 0 22px rgba(99, 216, 255, 0.35);
         }
         :host(.dragging) {
           cursor: grabbing;
@@ -764,20 +1161,21 @@ export class RelightCardElement extends HTMLElement {
           -webkit-transform-style: preserve-3d;
           will-change: transform;
         }
-        /* Layered metallic gold-titanium core plates give true physical thickness during 360° spins */
+        /* Static pre-rasterized 3-slice metallic gold-titanium core + 3D perspective-locked soft shadow (zero black backing & zero per-frame repaint!) */
         .edge-slice {
           position: absolute;
           inset: 0;
           border-radius: var(--relight-radius, 20px);
-          background: linear-gradient(135deg, #252019 0%, #e5be6a 24%, #574b36 48%, #f8df9c 74%, #1e2436 100%);
-          border: 1px solid rgba(255, 224, 150, 0.45);
+          background: linear-gradient(135deg, #221d17 0%, #e6bf6b 24%, #4e4330 48%, #fbe2a0 74%, #1a2030 100%);
+          border: 1px solid rgba(255, 224, 150, 0.42);
           pointer-events: none;
         }
-        .edge-s1 { transform: translateZ(-2.6px); }
-        .edge-s2 { transform: translateZ(-1.3px); }
-        .edge-s3 { transform: translateZ(0px); box-shadow: 0 28px 66px rgba(0, 0, 0, 0.65); }
-        .edge-s4 { transform: translateZ(1.3px); }
-        .edge-s5 { transform: translateZ(2.6px); }
+        .edge-s1 { transform: translateZ(-2.2px); }
+        .edge-s2 {
+          transform: translateZ(0px);
+          box-shadow: 0 24px 48px -6px rgba(0, 0, 0, 0.65);
+        }
+        .edge-s3 { transform: translateZ(2.2px); }
 
         .face {
           position: absolute;
@@ -789,16 +1187,12 @@ export class RelightCardElement extends HTMLElement {
           background: #080b14;
         }
         .face-front {
-          transform: translateZ(3.6px);
-          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset;
+          transform: translateZ(3.4px);
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
         }
         .face-back {
-          transform: rotateY(180deg) translateZ(3.6px);
-          box-shadow: 0 0 0 1px rgba(240, 200, 120, 0.32) inset;
-          --bx: 50%;
-          --by: 40%;
-          --bangle: 125deg;
-          --bholo: 0.72;
+          transform: rotateY(180deg) translateZ(3.4px);
+          box-shadow: 0 0 0 1px rgba(240, 200, 120, 0.30) inset;
         }
         canvas {
           display: block;
@@ -811,10 +1205,11 @@ export class RelightCardElement extends HTMLElement {
           position: absolute;
           inset: 0;
           border-radius: inherit;
-          border: 1.5px solid rgba(255, 255, 255, 0.22);
-          box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
-          mix-blend-mode: screen;
-          opacity: 0.78;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          opacity: 0.24;
+        }
+        .face-front[data-render-style="fineart"] .rim-sheen {
+          opacity: 0.12;
         }
         .back-art-slot {
           position: absolute;
@@ -831,56 +1226,63 @@ export class RelightCardElement extends HTMLElement {
         .back-custom-img[hidden] {
           display: none;
         }
+        /* Oversized static gradient layers moved strictly via GPU transform/opacity (zero gradient repaint!) */
         .back-holo {
           position: absolute;
-          inset: 0;
+          width: 220%;
+          height: 220%;
+          left: -60%;
+          top: -60%;
           pointer-events: none;
           mix-blend-mode: color-dodge;
-          opacity: var(--bholo);
+          opacity: 0.72;
+          will-change: transform, opacity;
           background:
             linear-gradient(
-              var(--bangle),
-              transparent 10%,
-              rgba(86, 178, 255, 0.28) 28%,
-              rgba(164, 122, 255, 0.34) 46%,
-              rgba(255, 148, 168, 0.26) 62%,
-              rgba(255, 222, 134, 0.22) 76%,
-              transparent 88%
+              125deg,
+              transparent 18%,
+              rgba(86, 178, 255, 0.28) 34%,
+              rgba(164, 122, 255, 0.34) 48%,
+              rgba(255, 148, 168, 0.26) 60%,
+              rgba(255, 222, 134, 0.22) 72%,
+              transparent 84%
             );
         }
         .face-back[data-back="astrolabe"] .back-holo {
-          background: linear-gradient(var(--bangle), transparent 12%, rgba(105, 232, 255, 0.22) 30%, rgba(255, 214, 118, 0.36) 48%, rgba(202, 132, 255, 0.24) 64%, transparent 84%);
+          background: linear-gradient(125deg, transparent 20%, rgba(105, 232, 255, 0.22) 35%, rgba(255, 214, 118, 0.36) 50%, rgba(202, 132, 255, 0.24) 64%, transparent 80%);
         }
         .face-back[data-back="cyber"] .back-holo {
-          background: linear-gradient(var(--bangle), transparent 10%, rgba(78, 242, 232, 0.34) 32%, rgba(56, 189, 248, 0.32) 50%, rgba(192, 132, 252, 0.32) 68%, transparent 86%);
+          background: linear-gradient(125deg, transparent 18%, rgba(78, 242, 232, 0.34) 35%, rgba(56, 189, 248, 0.32) 50%, rgba(192, 132, 252, 0.32) 65%, transparent 82%);
         }
         .face-back[data-back="sakura"] .back-holo {
-          background: linear-gradient(var(--bangle), transparent 12%, rgba(255, 166, 194, 0.28) 32%, rgba(255, 216, 128, 0.38) 50%, rgba(255, 118, 146, 0.24) 68%, transparent 86%);
+          background: linear-gradient(125deg, transparent 20%, rgba(255, 166, 194, 0.28) 35%, rgba(255, 216, 128, 0.38) 50%, rgba(255, 118, 146, 0.24) 65%, transparent 82%);
         }
         .back-glare {
           position: absolute;
-          inset: 0;
+          width: 200%;
+          height: 200%;
+          left: -50%;
+          top: -50%;
           pointer-events: none;
           mix-blend-mode: screen;
+          will-change: transform;
           background: radial-gradient(
-            circle at var(--bx) var(--by),
-            rgba(240, 248, 255, 0.44) 0%,
-            rgba(116, 192, 255, 0.18) 28%,
-            transparent 62%
+            circle at 50% 50%,
+            rgba(240, 248, 255, 0.42) 0%,
+            rgba(116, 192, 255, 0.16) 22%,
+            transparent 48%
           );
         }
         .face-back[data-back="sakura"] .back-glare {
-          background: radial-gradient(circle at var(--bx) var(--by), rgba(255, 236, 196, 0.44) 0%, rgba(255, 140, 174, 0.18) 28%, transparent 62%);
+          background: radial-gradient(circle at 50% 50%, rgba(255, 236, 196, 0.42) 0%, rgba(255, 140, 174, 0.16) 22%, transparent 48%);
         }
       </style>
       <div class="slab" part="slab">
         <div class="edge-slice edge-s1"></div>
         <div class="edge-slice edge-s2"></div>
         <div class="edge-slice edge-s3"></div>
-        <div class="edge-slice edge-s4"></div>
-        <div class="edge-slice edge-s5"></div>
 
-        <div class="face face-front" part="front">
+        <div class="face face-front" part="front" data-render-style="dramatic">
           <canvas part="canvas"></canvas>
           <div class="rim-sheen"></div>
         </div>
@@ -896,36 +1298,40 @@ export class RelightCardElement extends HTMLElement {
     `;
 
     this._slab = this.shadowRoot.querySelector('.slab');
-    this._edgeMid = this.shadowRoot.querySelector('.edge-s3');
+    this._faceFront = this.shadowRoot.querySelector('.face-front');
     this._faceBack = this.shadowRoot.querySelector('.face-back');
+    this._backHolo = this.shadowRoot.querySelector('.back-holo');
+    this._backGlare = this.shadowRoot.querySelector('.back-glare');
     this._backArtSlot = this.shadowRoot.querySelector('.back-art-slot');
     this._backCustomImg = this.shadowRoot.querySelector('.back-custom-img');
     this._canvas = this.shadowRoot.querySelector('canvas');
 
     this._state = {
       backStyle: 'gemini',
+      renderStyle: 0,
       depth: 0.068,
       normalScale: 1.28,
-      lightPower: 1.38,
+      lightPower: 1.08,
       lightColor: [1.0, 0.96, 0.88],
       rimColor: [0.38, 0.86, 1.0],
-      ambient: 0.36,
-      metallic: 0.92,
+      ambient: 0.42,
+      metallic: 0.80,
       shadowStr: 0.58,
-      foil: 0.88,
+      foil: 0.72,
       foilMode: 0,
-      tiltMax: 28,          // Generous wide-angle hover tilt (deg)
+      etch: 0.0,
+      tiltMax: 28,
       reveal: 1.0,
       targetReveal: 1.0,
       wavePos: 2.0,
       debugMode: 0,
+      loupe: false,
       autoSmooth: false,
-      spinMode: 'none',     // 'none' | 'float' | 'turntable'
+      spinMode: 'none',
       gyroEnabled: false,
       interactive: true,
     };
 
-    // Full 360° yaw + ±58° pitch orbit state (in degrees) + responsive hover tilt overlay
     this._orbit = {
       baseYaw: 0,
       basePitch: 0,
@@ -938,45 +1344,95 @@ export class RelightCardElement extends HTMLElement {
     };
     this._drag = { active: false, pointerId: null, lastX: 0, lastY: 0, moved: false };
     this._light = { x: 0.45, y: 0.55, z: 1.25, tx: 0.45, ty: 0.55, manual: false };
+    this._loupeState = { x: 0.5, y: 0.56, tx: 0.5, ty: 0.56, open: 0 };
+    this._splitState = { pos: 0.5, target: 0.5 };
+    this._altLoupe = false;
     this._pointerHover = false;
     this._texSize = [832, 1248];
     this._ready = false;
+    this._dirty = true;
+    this._inViewport = true;
+    this._pageVisible = typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true;
+    this._wasShowingBack = false;
+    this._wasBackFacing = false;
+    this._lastTiltX = 0;
+    this._lastTiltY = 0;
+    this._loadSeq = 0;
+    this._lastSrcUrl = null;
+    this._lastAutoSmooth = false;
+    this._cachedRect = null;
     this._raf = 0;
     this._startTime = performance.now();
     this._lastTime = this._startTime;
     this._awakeningAnim = null;
 
+    this._glResources = null;
+    this._onPointerEnter = this._onPointerEnter.bind(this);
     this._onPointerDown = this._onPointerDown.bind(this);
     this._onPointerMove = this._onPointerMove.bind(this);
     this._onPointerUp = this._onPointerUp.bind(this);
     this._onPointerLeave = this._onPointerLeave.bind(this);
     this._onDblClick = this._onDblClick.bind(this);
+    this._onKeyDown = this._onKeyDown.bind(this);
     this._onDeviceOrientation = this._onDeviceOrientation.bind(this);
+    this._onVisibilityChange = this._onVisibilityChange.bind(this);
+    this._onContextLost = this._onContextLost.bind(this);
+    this._onContextRestored = this._onContextRestored.bind(this);
     this._tick = this._tick.bind(this);
   }
 
   connectedCallback() {
+    if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
     this._syncAllAttributes();
     this._initWebGL();
     this._bindEvents();
+
     this._resizeObserver = new ResizeObserver(() => this._resize());
     this._resizeObserver.observe(this);
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      this._intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const hit = entries.some((e) => e.isIntersecting);
+          if (hit !== this._inViewport) {
+            this._inViewport = hit;
+            if (hit) {
+              this._markDirty();
+              this._ensureTicking();
+            }
+          }
+        },
+        { threshold: 0.01 }
+      );
+      this._intersectionObserver.observe(this);
+    }
+
     this._resize();
-    if (this.getAttribute('src')) this.loadSheet(this.getAttribute('src'));
-    this._raf = requestAnimationFrame(this._tick);
+    if (this.getAttribute('src')) {
+      this.loadSheet(this.getAttribute('src')).catch(() => {});
+    }
+    this._markDirty();
+    this._ensureTicking();
   }
 
   disconnectedCallback() {
-    cancelAnimationFrame(this._raf);
+    if (this._raf) {
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+    }
     this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
+    this._intersectionObserver?.disconnect();
+    this._intersectionObserver = null;
     this._unbindEvents();
+    this._cleanupWebGL();
   }
 
   attributeChangedCallback(name, oldVal, newVal) {
     if (oldVal === newVal) return;
     this._applyAttribute(name, newVal);
     if (name === 'src' && this._gl && newVal) {
-      this.loadSheet(newVal);
+      this.loadSheet(newVal).catch(() => {});
     }
   }
 
@@ -984,6 +1440,23 @@ export class RelightCardElement extends HTMLElement {
     for (const attr of RelightCardElement.observedAttributes) {
       if (this.hasAttribute(attr)) this._applyAttribute(attr, this.getAttribute(attr));
     }
+  }
+
+  _markDirty() {
+    this._dirty = true;
+    this._ensureTicking();
+  }
+
+  _ensureTicking() {
+    if (!this._raf && this.isConnected && this._pageVisible && this._inViewport) {
+      this._lastTime = performance.now();
+      this._raf = requestAnimationFrame(this._tick);
+    }
+  }
+
+  _syncLoupeCursorClass() {
+    const active = Boolean(this._state.loupe || this._altLoupe);
+    this.classList.toggle('loupe-on', active);
   }
 
   _applyAttribute(name, val) {
@@ -1003,18 +1476,23 @@ export class RelightCardElement extends HTMLElement {
       case 'back-style':
         this.setBackStyle(val || 'gemini');
         break;
+      case 'render-style':
+        s.renderStyle = (val === 'fineart' || val === '1') ? 1 : 0;
+        this._faceFront.dataset.renderStyle = s.renderStyle === 1 ? 'fineart' : 'dramatic';
+        break;
       case 'depth': s.depth = num(0.068); break;
       case 'normal-scale': s.normalScale = num(1.28); break;
-      case 'light-intensity': s.lightPower = num(1.38); break;
+      case 'light-intensity': s.lightPower = num(1.08); break;
       case 'light-color': s.lightColor = parseHexColor(val, [1.0, 0.96, 0.88]); break;
       case 'rim-color': s.rimColor = parseHexColor(val, [0.38, 0.86, 1.0]); break;
-      case 'ambient': s.ambient = num(0.36); break;
-      case 'metallic': s.metallic = num(0.92); break;
+      case 'ambient': s.ambient = num(0.42); break;
+      case 'metallic': s.metallic = num(0.80); break;
       case 'shadow': s.shadowStr = num(0.58); break;
-      case 'foil': s.foil = num(0.88); break;
+      case 'foil': s.foil = num(0.72); break;
       case 'foil-mode':
         s.foilMode = typeof val === 'string' && val in FOIL_MAP ? FOIL_MAP[val] : num(0);
         break;
+      case 'etch': s.etch = num(0.0); break;
       case 'tilt-max': s.tiltMax = num(28); break;
       case 'spin-mode': s.spinMode = val || 'none'; break;
       case 'reveal':
@@ -1024,6 +1502,10 @@ export class RelightCardElement extends HTMLElement {
       case 'debug-mode':
         s.debugMode = typeof val === 'string' && val in DEBUG_MAP ? DEBUG_MAP[val] : num(0);
         break;
+      case 'loupe':
+        s.loupe = val !== null && val !== 'false';
+        this._syncLoupeCursorClass();
+        break;
       case 'auto-smooth': s.autoSmooth = val !== null && val !== 'false'; break;
       case 'auto-float':
         if (val !== null && val !== 'false') s.spinMode = 'float';
@@ -1032,12 +1514,17 @@ export class RelightCardElement extends HTMLElement {
       case 'gyro': s.gyroEnabled = val !== null && val !== 'false'; break;
       case 'interactive': s.interactive = val !== 'false'; break;
     }
+    this._markDirty();
   }
 
   // Public imperative API
   setParams(patch) {
     const s = this._state;
     if ('backStyle' in patch) this.setBackStyle(patch.backStyle);
+    if ('renderStyle' in patch) {
+      s.renderStyle = (patch.renderStyle === 'fineart' || patch.renderStyle === 1) ? 1 : 0;
+      this._faceFront.dataset.renderStyle = s.renderStyle === 1 ? 'fineart' : 'dramatic';
+    }
     if ('depth' in patch) s.depth = Number(patch.depth);
     if ('normalScale' in patch) s.normalScale = Number(patch.normalScale);
     if ('lightPower' in patch) s.lightPower = Number(patch.lightPower);
@@ -1048,12 +1535,71 @@ export class RelightCardElement extends HTMLElement {
     if ('shadowStr' in patch) s.shadowStr = Number(patch.shadowStr);
     if ('foil' in patch) s.foil = Number(patch.foil);
     if ('foilMode' in patch) s.foilMode = typeof patch.foilMode === 'string' ? (FOIL_MAP[patch.foilMode] ?? 0) : Number(patch.foilMode);
+    if ('etch' in patch) s.etch = Number(patch.etch);
     if ('tiltMax' in patch) s.tiltMax = Number(patch.tiltMax);
     if ('reveal' in patch) { s.reveal = s.targetReveal = Number(patch.reveal); s.wavePos = 2.0; }
     if ('debugMode' in patch) s.debugMode = typeof patch.debugMode === 'string' ? (DEBUG_MAP[patch.debugMode] ?? 0) : Number(patch.debugMode);
+    if ('loupe' in patch) {
+      s.loupe = Boolean(patch.loupe);
+      this._syncLoupeCursorClass();
+    }
+    if ('loupePos' in patch && Array.isArray(patch.loupePos)) {
+      this._loupeState.tx = clamp01(Number(patch.loupePos[0]));
+      this._loupeState.ty = clamp01(Number(patch.loupePos[1]));
+    }
+    if ('splitPos' in patch) {
+      this._splitState.target = Math.max(0.08, Math.min(0.92, Number(patch.splitPos)));
+    }
     if ('spinMode' in patch) s.spinMode = patch.spinMode || 'none';
     if ('autoFloat' in patch) s.spinMode = patch.autoFloat ? 'float' : (s.spinMode === 'float' ? 'none' : s.spinMode);
     if ('autoSmooth' in patch) s.autoSmooth = Boolean(patch.autoSmooth);
+    this._markDirty();
+  }
+
+  /** Return a clean snapshot of current component parameters and orientation state. */
+  getState() {
+    const s = this._state;
+    return {
+      backStyle: s.backStyle,
+      renderStyle: s.renderStyle === 1 ? 'fineart' : 'dramatic',
+      depth: s.depth,
+      normalScale: s.normalScale,
+      lightPower: s.lightPower,
+      lightColor: rgbToHex(s.lightColor),
+      rimColor: rgbToHex(s.rimColor),
+      ambient: s.ambient,
+      metallic: s.metallic,
+      shadowStr: s.shadowStr,
+      foil: s.foil,
+      foilMode: FOIL_NAMES[s.foilMode] || 'prism',
+      etch: s.etch,
+      tiltMax: s.tiltMax,
+      spinMode: s.spinMode,
+      reveal: s.reveal,
+      debugMode: DEBUG_NAMES[s.debugMode] || 'final',
+      loupe: s.loupe,
+      autoSmooth: s.autoSmooth,
+      gyroEnabled: s.gyroEnabled,
+      interactive: s.interactive,
+      showingBack: this.isShowingBack(),
+    };
+  }
+
+  /** Toggle the 2.38x Optical Jeweler's Loupe on/off and return the new state. */
+  toggleLoupe(force) {
+    this._state.loupe = typeof force === 'boolean' ? force : !this._state.loupe;
+    this._syncLoupeCursorClass();
+    this._markDirty();
+    return this._state.loupe;
+  }
+
+  /** Force a synchronous render and capture the WebGL canvas as a data URL (safe with preserveDrawingBuffer: false). */
+  captureSnapshot(type = 'image/png', quality) {
+    if (this._gl && this._ready) {
+      const elapsed = (performance.now() - this._startTime) / 1000;
+      this._render(elapsed, this._lastTiltX, this._lastTiltY);
+    }
+    return this._canvas.toDataURL(type, quality);
   }
 
   /** Set absolute orbit angle in degrees (yaw: unlimited 360°, pitch: -58°..58°). */
@@ -1062,6 +1608,7 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.basePitch = Math.max(-58, Math.min(58, pitchDeg));
     this._orbit.velYaw = 0;
     this._orbit.velPitch = 0;
+    this._markDirty();
   }
 
   /** Switch between built-in collector card back presets: 'gemini' | 'astrolabe' | 'cyber' | 'sakura'. */
@@ -1074,6 +1621,7 @@ export class RelightCardElement extends HTMLElement {
       this._backCustomImg.hidden = true;
       this._backArtSlot.style.display = '';
     }
+    this._markDirty();
     return key;
   }
 
@@ -1091,6 +1639,7 @@ export class RelightCardElement extends HTMLElement {
       this._orbit.baseYaw = baseTurn + 180;
       this._orbit.basePitch = 0;
       this._orbit.velYaw = 0;
+      this._markDirty();
     }
   }
 
@@ -1100,6 +1649,7 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.baseYaw = baseTurn;
     this._orbit.basePitch = 0;
     this._orbit.velYaw = 0;
+    this._markDirty();
   }
 
   /** Flip smoothly between front face (0°) and collector card back (180°). */
@@ -1110,6 +1660,7 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.baseYaw = isBack ? baseTurn : baseTurn + 180;
     this._orbit.basePitch = 0;
     this._orbit.velYaw = 0;
+    this._markDirty();
     return !isBack;
   }
 
@@ -1122,6 +1673,7 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.hoverPitch = 0;
     this._orbit.velYaw = 0;
     this._orbit.velPitch = 0;
+    this._markDirty();
   }
 
   isShowingBack() {
@@ -1138,6 +1690,7 @@ export class RelightCardElement extends HTMLElement {
       this._light.tx = cx * 1.45;
       this._light.ty = -cy * 1.45;
     }
+    this._markDirty();
   }
 
   setLightPosition(x, y, z = 1.25, manual = true) {
@@ -1145,6 +1698,7 @@ export class RelightCardElement extends HTMLElement {
     this._light.tx = x;
     this._light.ty = y;
     this._light.z = z;
+    this._markDirty();
   }
 
   playAwakenReveal({ holdFlatMs = 1500, sweepMs = 1150, showcaseTilt = true } = {}) {
@@ -1155,12 +1709,14 @@ export class RelightCardElement extends HTMLElement {
     this._state.wavePos = -0.35;
     this._orbit.curYaw = this._orbit.baseYaw;
     this._orbit.curPitch = 0;
+    this._markDirty();
   }
 
   stopAwakenReveal() {
     this._awakeningAnim = null;
     this._state.reveal = 1.0;
     this._state.wavePos = 2.0;
+    this._markDirty();
   }
 
   async requestGyro() {
@@ -1169,24 +1725,49 @@ export class RelightCardElement extends HTMLElement {
       if (res !== 'granted') return false;
     }
     this._state.gyroEnabled = true;
+    this._markDirty();
     return true;
   }
 
   async loadSheet(srcOrSource, { autoSmooth } = {}) {
+    const seq = ++this._loadSeq;
     const doSmooth = autoSmooth ?? this._state.autoSmooth;
-    let source = srcOrSource;
-    if (typeof srcOrSource === 'string') {
-      source = await new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error(`Failed to load G-Buffer sheet: ${srcOrSource}`));
-        img.src = srcOrSource;
-      });
+    try {
+      let source = srcOrSource;
+      if (typeof srcOrSource === 'string') {
+        this._lastSrcUrl = srcOrSource;
+        this._lastAutoSmooth = doSmooth;
+        source = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error(`Failed to load G-Buffer sheet: ${srcOrSource}`));
+          img.src = srcOrSource;
+        });
+      }
+      if (seq !== this._loadSeq) return false;
+      const uploadSource = doSmooth ? browserAntiTearProcess(source) : source;
+      if (seq !== this._loadSeq) {
+        if (doSmooth && uploadSource instanceof HTMLCanvasElement) {
+          uploadSource.width = 0;
+          uploadSource.height = 0;
+        }
+        return false;
+      }
+      this._uploadTexture(uploadSource);
+      // Free temporary 11+ MB Canvas2D RAM buffer immediately after uploading texture to WebGL VRAM
+      if (doSmooth && uploadSource instanceof HTMLCanvasElement) {
+        uploadSource.width = 0;
+        uploadSource.height = 0;
+      }
+      this.dispatchEvent(new CustomEvent('load', { detail: { width: this._texSize[0], height: this._texSize[1] } }));
+      return true;
+    } catch (err) {
+      if (seq === this._loadSeq) {
+        this.dispatchEvent(new CustomEvent('error', { detail: { error: err } }));
+      }
+      throw err;
     }
-    const uploadSource = doSmooth ? browserAntiTearProcess(source) : source;
-    this._uploadTexture(uploadSource);
-    this.dispatchEvent(new CustomEvent('load', { detail: { width: this._texSize[0], height: this._texSize[1] } }));
   }
 
   _initWebGL() {
@@ -1194,7 +1775,7 @@ export class RelightCardElement extends HTMLElement {
       alpha: false,
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     if (!gl) {
       console.error('<relight-card> WebGL context unavailable');
@@ -1207,17 +1788,25 @@ export class RelightCardElement extends HTMLElement {
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile error');
+        const log = gl.getShaderInfoLog(sh) || 'Shader compile error';
+        gl.deleteShader(sh);
+        throw new Error(log);
       }
       return sh;
     };
 
+    const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+    const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
     const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(prog) || 'Program link error');
+      const log = gl.getProgramInfoLog(prog) || 'Program link error';
+      gl.deleteProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      throw new Error(log);
     }
     gl.useProgram(prog);
     this._prog = prog;
@@ -1232,22 +1821,44 @@ export class RelightCardElement extends HTMLElement {
     const uNames = [
       'uTex', 'uTexSize', 'uTilt', 'uLightPos', 'uLightColor', 'uRimColor',
       'uDepth', 'uNormalScale', 'uLightPower', 'uAmbient', 'uMetallic',
-      'uShadowStr', 'uFoil', 'uFoilMode', 'uReveal', 'uWavePos', 'uTime', 'uDebugMode'
+      'uShadowStr', 'uFoil', 'uFoilMode', 'uEtch', 'uReveal', 'uWavePos', 'uTime',
+      'uDebugMode', 'uRenderStyle', 'uSplitPos', 'uLoupe'
     ];
     this._u = {};
     for (const name of uNames) this._u[name] = gl.getUniformLocation(prog, name);
 
-    this._tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this._tex);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    this._tex = tex;
+
+    this._glResources = { vs, fs, prog, buf, tex };
+  }
+
+  _cleanupWebGL() {
+    const gl = this._gl;
+    const r = this._glResources;
+    if (gl && r) {
+      if (r.tex) gl.deleteTexture(r.tex);
+      if (r.buf) gl.deleteBuffer(r.buf);
+      if (r.prog) gl.deleteProgram(r.prog);
+      if (r.vs) gl.deleteShader(r.vs);
+      if (r.fs) gl.deleteShader(r.fs);
+    }
+    this._glResources = null;
+    this._prog = null;
+    this._tex = null;
+    this._u = null;
+    this._gl = null;
+    this._ready = false;
   }
 
   _uploadTexture(source) {
     const gl = this._gl;
-    if (!gl) return;
+    if (!gl || !this._tex) return;
     const w = source.naturalWidth || source.width;
     const h = source.naturalHeight || source.height;
     this._texSize = [w, h];
@@ -1255,43 +1866,131 @@ export class RelightCardElement extends HTMLElement {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     this._ready = true;
+    this._markDirty();
+    if (this._pageVisible && this._inViewport && !this._wasBackFacing) {
+      const elapsed = (performance.now() - this._startTime) / 1000;
+      this._render(elapsed, this._lastTiltX, this._lastTiltY);
+      this._dirty = false;
+    }
   }
 
   _resize() {
     const rect = this.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this._cachedRect = rect;
+    // Cap DPR at 1.65: matches ~600x900 native quadrant texel density while saving 32% Retina fragment fill-rate
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.65);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (this._canvas.width !== w || this._canvas.height !== h) {
       this._canvas.width = w;
       this._canvas.height = h;
       this._gl?.viewport(0, 0, w, h);
+      this._markDirty();
+      if (this._gl && this._ready && this._pageVisible && this._inViewport) {
+        const elapsed = (performance.now() - this._startTime) / 1000;
+        this._render(elapsed, this._lastTiltX, this._lastTiltY);
+      }
     }
   }
 
   _bindEvents() {
+    this.addEventListener('pointerenter', this._onPointerEnter);
     this.addEventListener('pointerdown', this._onPointerDown);
     this.addEventListener('pointermove', this._onPointerMove);
     this.addEventListener('pointerup', this._onPointerUp);
     this.addEventListener('pointercancel', this._onPointerUp);
     this.addEventListener('pointerleave', this._onPointerLeave);
     this.addEventListener('dblclick', this._onDblClick);
+    this.addEventListener('keydown', this._onKeyDown);
+    this._canvas.addEventListener('webglcontextlost', this._onContextLost);
+    this._canvas.addEventListener('webglcontextrestored', this._onContextRestored);
     window.addEventListener('deviceorientation', this._onDeviceOrientation);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
   }
 
   _unbindEvents() {
+    this.removeEventListener('pointerenter', this._onPointerEnter);
     this.removeEventListener('pointerdown', this._onPointerDown);
     this.removeEventListener('pointermove', this._onPointerMove);
     this.removeEventListener('pointerup', this._onPointerUp);
     this.removeEventListener('pointercancel', this._onPointerUp);
     this.removeEventListener('pointerleave', this._onPointerLeave);
     this.removeEventListener('dblclick', this._onDblClick);
+    this.removeEventListener('keydown', this._onKeyDown);
+    this._canvas.removeEventListener('webglcontextlost', this._onContextLost);
+    this._canvas.removeEventListener('webglcontextrestored', this._onContextRestored);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  _onPointerEnter() {
+    this._cachedRect = this.getBoundingClientRect();
+  }
+
+  _onVisibilityChange() {
+    this._pageVisible = document.visibilityState !== 'hidden';
+    if (this._pageVisible) {
+      this._markDirty();
+      this._ensureTicking();
+    }
+  }
+
+  _onContextLost(e) {
+    e.preventDefault();
+    this._ready = false;
+  }
+
+  _onContextRestored() {
+    this._cleanupWebGL();
+    this._initWebGL();
+    this._resize();
+    if (this._lastSrcUrl) {
+      this.loadSheet(this._lastSrcUrl, { autoSmooth: this._lastAutoSmooth }).catch(() => {});
+    }
+    this._markDirty();
+  }
+
+  _onKeyDown(e) {
+    if (!this._state.interactive) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      this.setOrbit(this._orbit.baseYaw - 15, this._orbit.basePitch);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      this.setOrbit(this._orbit.baseYaw + 15, this._orbit.basePitch);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      this.setOrbit(this._orbit.baseYaw, this._orbit.basePitch + 10);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      this.setOrbit(this._orbit.baseYaw, this._orbit.basePitch - 10);
+    } else if (e.key === 'f' || e.key === 'F' || e.key === 'Enter') {
+      e.preventDefault();
+      this.flip();
+    } else if (e.key === 'l' || e.key === 'L') {
+      e.preventDefault();
+      this.toggleLoupe();
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      this.resetView();
+      this.dispatchEvent(new CustomEvent('viewreset'));
+    }
   }
 
   _onPointerDown(e) {
     if (!this._state.interactive || e.button !== 0) return;
+    const rect = this.getBoundingClientRect();
+    this._cachedRect = rect;
+    if (rect.width && rect.height) {
+      const uvX = clamp01((e.clientX - rect.left) / rect.width);
+      const uvY = clamp01(1 - (e.clientY - rect.top) / rect.height);
+      this._loupeState.tx = uvX;
+      this._loupeState.ty = uvY;
+      if (this._state.debugMode === 7) {
+        this._splitState.target = Math.max(0.08, Math.min(0.92, uvX));
+      }
+    }
     this._drag.active = true;
     this._drag.pointerId = e.pointerId;
     this._drag.lastX = e.clientX;
@@ -1301,18 +2000,48 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.velPitch = 0;
     this.classList.add('dragging');
     try { this.setPointerCapture(e.pointerId); } catch {}
+    this._markDirty();
   }
 
   _onPointerMove(e) {
     if (!this._state.interactive) return;
+
+    const wantAltLoupe = Boolean(e.altKey) && !this._drag.active;
+    if (wantAltLoupe !== this._altLoupe) {
+      this._altLoupe = wantAltLoupe;
+      this._syncLoupeCursorClass();
+      this._markDirty();
+    }
+
+    const rect = this._cachedRect || (this._cachedRect = this.getBoundingClientRect());
+    if (rect.width && rect.height) {
+      const uvX = clamp01((e.clientX - rect.left) / rect.width);
+      const uvY = clamp01(1 - (e.clientY - rect.top) / rect.height);
+      this._loupeState.tx = uvX;
+      this._loupeState.ty = uvY;
+      if (this._state.debugMode === 7) {
+        this._splitState.target = Math.max(0.08, Math.min(0.92, uvX));
+        this._markDirty();
+      }
+    }
+
     if (this._drag.active) {
+      // When dragging inside Split Compare or Loupe mode, slide the loupe/split smoothly without spinning 360° away
+      if (this._state.debugMode === 7 || this._state.loupe) {
+        if (rect.width && rect.height) {
+          const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+          this.setTilt(nx, ny);
+        }
+        return;
+      }
+
       const dx = e.clientX - this._drag.lastX;
       const dy = e.clientY - this._drag.lastY;
       this._drag.lastX = e.clientX;
       this._drag.lastY = e.clientY;
       if (Math.abs(dx) + Math.abs(dy) > 1.5) this._drag.moved = true;
 
-      // Full 360° free horizontal yaw + steep ±58° vertical pitch orbit
       const dYaw = dx * 0.58;
       const dPitch = -dy * 0.42;
       this._orbit.baseYaw += dYaw;
@@ -1322,10 +2051,10 @@ export class RelightCardElement extends HTMLElement {
       this._orbit.velYaw = dYaw * 16;
       this._orbit.velPitch = dPitch * 10;
       if (this._state.spinMode === 'turntable') this._state.spinMode = 'none';
+      this._markDirty();
       return;
     }
 
-    const rect = this.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
@@ -1338,10 +2067,15 @@ export class RelightCardElement extends HTMLElement {
     this._drag.active = false;
     this.classList.remove('dragging');
     try { this.releasePointerCapture(e.pointerId); } catch {}
+    this._markDirty();
   }
 
   _onPointerLeave() {
     this._pointerHover = false;
+    if (this._altLoupe) {
+      this._altLoupe = false;
+      this._syncLoupeCursorClass();
+    }
     if (!this._drag.active) {
       this._orbit.hoverYaw = 0;
       this._orbit.hoverPitch = 0;
@@ -1349,6 +2083,10 @@ export class RelightCardElement extends HTMLElement {
         this._light.tx = 0.45;
         this._light.ty = 0.55;
       }
+      if (this._state.debugMode === 7) {
+        this._splitState.target = 0.5;
+      }
+      this._markDirty();
     }
   }
 
@@ -1366,6 +2104,9 @@ export class RelightCardElement extends HTMLElement {
   }
 
   _tick(now) {
+    this._raf = 0;
+    if (!this.isConnected || !this._pageVisible || !this._inViewport) return;
+
     const dt = Math.min(0.05, (now - this._lastTime) / 1000);
     this._lastTime = now;
     const elapsed = (now - this._startTime) / 1000;
@@ -1402,7 +2143,6 @@ export class RelightCardElement extends HTMLElement {
         }
       }
     } else if (!this._drag.active) {
-      // Apply smooth flick inertia after releasing drag
       if (Math.abs(o.velYaw) > 0.2 || Math.abs(o.velPitch) > 0.2) {
         o.baseYaw += o.velYaw * dt;
         o.basePitch = Math.max(-58, Math.min(58, o.basePitch + o.velPitch * dt));
@@ -1413,20 +2153,23 @@ export class RelightCardElement extends HTMLElement {
       if (s.spinMode === 'turntable') {
         o.baseYaw += 46 * dt;
         o.hoverPitch = Math.sin(elapsed * 0.9) * 10;
-      } else if (s.spinMode === 'float' && !this._pointerHover) {
-        o.hoverYaw = Math.sin(elapsed * 1.15) * (s.tiltMax * 0.95);
-        o.hoverPitch = Math.cos(elapsed * 0.85) * (s.tiltMax * 0.55);
+      } else if ((s.spinMode === 'float' || s.debugMode === 7) && !this._pointerHover) {
+        // Gentle automatic tilt sway in Float mode and hands-free Split Compare mode so 3D half stays alive
+        const amp = s.debugMode === 7 && s.spinMode !== 'float' ? 0.42 : 0.95;
+        o.hoverYaw = Math.sin(elapsed * 1.15) * (s.tiltMax * amp);
+        o.hoverPitch = Math.cos(elapsed * 0.85) * (s.tiltMax * amp * 0.58);
       }
     }
 
-    // Spring smooth current rotation angles
     const targetYaw = o.baseYaw + o.hoverYaw;
     const targetPitch = Math.max(-62, Math.min(62, o.basePitch + o.hoverPitch));
     const smooth = 1 - Math.exp(-10.5 * dt);
+    const fastSmooth = 1 - Math.exp(-16.0 * dt);
+    const prevCurYaw = o.curYaw;
+    const prevCurPitch = o.curPitch;
     o.curYaw += (targetYaw - o.curYaw) * smooth;
     o.curPitch += (targetPitch - o.curPitch) * smooth;
 
-    // Derive normalized front-face tangent tilt (-1.45..1.45) from true trigonometric 3D orientation
     const relYaw = (((o.curYaw % 360) + 540) % 360) - 180;
     const clampedYaw = Math.max(-72, Math.min(72, relYaw));
     const clampedPitch = Math.max(-58, Math.min(58, o.curPitch));
@@ -1434,45 +2177,112 @@ export class RelightCardElement extends HTMLElement {
 
     const shaderTiltX = Math.sin((clampedYaw * Math.PI) / 180) * 1.48;
     const shaderTiltY = -Math.sin((clampedPitch * Math.PI) / 180) * 1.38;
+    this._lastTiltX = shaderTiltX;
+    this._lastTiltY = shaderTiltY;
 
-    // Follow card yaw/pitch with dynamic spotlight when in auto-follow mode
-    if (!this._light.manual && (this._drag.active || s.spinMode !== 'none' || Math.abs(o.baseYaw) > 1)) {
+    if (!this._light.manual && (this._drag.active || s.spinMode !== 'none' || s.debugMode === 7 || Math.abs(o.baseYaw) > 1)) {
       this._light.tx = shaderTiltX * 1.25;
       this._light.ty = -shaderTiltY * 1.25;
     }
+    const prevLx = this._light.x;
+    const prevLy = this._light.y;
     this._light.x += (this._light.tx - this._light.x) * smooth;
     this._light.y += (this._light.ty - this._light.y) * smooth;
 
-    // Apply full 3D CSS slab rotation (0..360° yaw + ±62° pitch)
-    const rx = o.curPitch * effReveal;
-    const ry = o.curYaw * effReveal;
-    this._slab.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    // Smooth Optical Loupe position & open/close animation
+    const loupeTargetOpen = (s.loupe || this._altLoupe) ? 1.0 : 0.0;
+    const ls = this._loupeState;
+    const prevLoupeOpen = ls.open;
+    ls.open += (loupeTargetOpen - ls.open) * fastSmooth;
+    if (ls.open < 0.002 && loupeTargetOpen === 0) ls.open = 0;
+    ls.x += (ls.tx - ls.x) * fastSmooth;
+    ls.y += (ls.ty - ls.y) * fastSmooth;
+    const loupeAnimating =
+      Math.abs(loupeTargetOpen - ls.open) > 0.004 ||
+      Math.abs(ls.open - prevLoupeOpen) > 0.002 ||
+      (ls.open > 0.005 && (Math.abs(ls.tx - ls.x) > 0.001 || Math.abs(ls.ty - ls.y) > 0.001));
 
-    const sx = (-Math.sin((o.curYaw * Math.PI) / 180) * 28 * effReveal).toFixed(1);
-    const sy = (24 + Math.sin((o.curPitch * Math.PI) / 180) * 18 * effReveal).toFixed(1);
-    this._edgeMid.style.boxShadow =
-      `${sx}px ${sy}px 64px rgba(0,0,0,0.68), 0 0 ${Math.round(34 * effReveal)}px rgba(90,195,255,${(0.15 * effReveal).toFixed(2)})`;
+    // Smooth 2D|3D Split Compare divider position
+    const sp = this._splitState;
+    const prevSplit = sp.pos;
+    sp.pos += (sp.target - sp.pos) * fastSmooth;
+    const splitAnimating = s.debugMode === 7 && (Math.abs(sp.target - sp.pos) > 0.001 || Math.abs(sp.pos - prevSplit) > 0.0005);
 
-    // Drive dynamic holographic sheen on collector card back when turned around
-    const backRelYaw = ((((o.curYaw - 180) % 360) + 540) % 360) - 180;
-    const bx = 50 + Math.sin((backRelYaw * Math.PI) / 180) * 44;
-    const by = 45 - Math.sin((clampedPitch * Math.PI) / 180) * 38;
-    const bangle = 122 + backRelYaw * 0.9 - clampedPitch * 0.6;
-    const bholo = Math.min(1, 0.35 + (Math.abs(Math.sin((backRelYaw * Math.PI) / 180)) + Math.abs(Math.sin((clampedPitch * Math.PI) / 180))) * 0.85) * Math.min(1.2, s.foil);
-    this._faceBack.style.setProperty('--bx', `${bx.toFixed(1)}%`);
-    this._faceBack.style.setProperty('--by', `${by.toFixed(1)}%`);
-    this._faceBack.style.setProperty('--bangle', `${bangle.toFixed(1)}deg`);
-    this._faceBack.style.setProperty('--bholo', bholo.toFixed(2));
+    const showingBackNow = this.isShowingBack();
+    if (showingBackNow !== this._wasShowingBack) {
+      this._wasShowingBack = showingBackNow;
+      this.dispatchEvent(new CustomEvent('facechange', {
+        detail: { side: showingBackNow ? 'back' : 'front', showingBack: showingBackNow },
+      }));
+    }
 
-    this._render(elapsed, shaderTiltX, shaderTiltY);
-    this._raf = requestAnimationFrame(this._tick);
+    const isBackFacing = Math.abs(relYaw) > 94 && effReveal > 0.5;
+    const turnedToFront = this._wasBackFacing && !isBackFacing;
+    this._wasBackFacing = isBackFacing;
+
+    const motionActive =
+      Boolean(this._awakeningAnim) ||
+      this._drag.active ||
+      s.spinMode === 'turntable' ||
+      s.spinMode === 'float' ||
+      s.debugMode === 7 ||
+      loupeAnimating ||
+      splitAnimating ||
+      Math.abs(o.velYaw) > 0.2 ||
+      Math.abs(o.velPitch) > 0.2 ||
+      Math.abs(targetYaw - o.curYaw) > 0.01 ||
+      Math.abs(targetPitch - o.curPitch) > 0.01 ||
+      Math.abs(o.curYaw - prevCurYaw) > 0.005 ||
+      Math.abs(o.curPitch - prevCurPitch) > 0.005 ||
+      Math.abs(this._light.tx - this._light.x) > 0.001 ||
+      Math.abs(this._light.ty - this._light.y) > 0.001 ||
+      Math.abs(this._light.x - prevLx) > 0.0005 ||
+      Math.abs(this._light.y - prevLy) > 0.0005;
+
+    const cosmosTwinkleActive =
+      s.foil > 0.001 &&
+      s.foilMode === 1 &&
+      (s.debugMode === 0 || s.debugMode === 7) &&
+      s.reveal > 0.01 &&
+      !isBackFacing &&
+      (motionActive || this._pointerHover);
+
+    if (this._dirty || motionActive) {
+      const rx = o.curPitch * effReveal;
+      const ry = o.curYaw * effReveal;
+      this._slab.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+
+      // Only update back-face glare/holo transforms when back face is actually near/in view (zero front-hover cost!)
+      if (Math.abs(relYaw) > 86) {
+        const backRelYaw = ((((o.curYaw - 180) % 360) + 540) % 360) - 180;
+        const gx = Math.sin((backRelYaw * Math.PI) / 180) * 22;
+        const gy = -Math.sin((clampedPitch * Math.PI) / 180) * 19;
+        const hRot = (backRelYaw * 0.75 - clampedPitch * 0.5).toFixed(1);
+        const bholo = Math.min(1, 0.35 + (Math.abs(Math.sin((backRelYaw * Math.PI) / 180)) + Math.abs(Math.sin((clampedPitch * Math.PI) / 180))) * 0.85) * Math.min(1.2, s.foil);
+        this._backGlare.style.transform = `translate3d(${gx.toFixed(1)}%, ${gy.toFixed(1)}%, 0)`;
+        this._backHolo.style.transform = `translate3d(${(gx * 0.65).toFixed(1)}%, ${(gy * 0.65).toFixed(1)}%, 0) rotate(${hRot}deg)`;
+        this._backHolo.style.opacity = bholo.toFixed(2);
+      }
+    }
+
+    if (!isBackFacing && (this._dirty || motionActive || cosmosTwinkleActive || turnedToFront)) {
+      this._render(elapsed, shaderTiltX, shaderTiltY);
+      this._dirty = false;
+    } else if (isBackFacing && this._dirty) {
+      this._dirty = false;
+    }
+
+    if (motionActive || cosmosTwinkleActive) {
+      this._raf = requestAnimationFrame(this._tick);
+    }
   }
 
   _render(elapsed, tiltX, tiltY) {
     const gl = this._gl;
-    if (!gl || !this._ready) return;
+    if (!gl || !this._ready || !this._prog) return;
     const u = this._u;
     const s = this._state;
+    const ls = this._loupeState;
 
     gl.useProgram(this._prog);
     gl.activeTexture(gl.TEXTURE0);
@@ -1491,10 +2301,14 @@ export class RelightCardElement extends HTMLElement {
     gl.uniform1f(u.uShadowStr, s.shadowStr);
     gl.uniform1f(u.uFoil, s.foil);
     gl.uniform1i(u.uFoilMode, s.foilMode);
+    gl.uniform1f(u.uEtch, s.etch);
     gl.uniform1f(u.uReveal, s.reveal);
     gl.uniform1f(u.uWavePos, s.wavePos);
     gl.uniform1f(u.uTime, elapsed);
     gl.uniform1i(u.uDebugMode, s.debugMode);
+    gl.uniform1i(u.uRenderStyle, s.renderStyle);
+    gl.uniform1f(u.uSplitPos, this._splitState.pos);
+    gl.uniform3f(u.uLoupe, ls.x, ls.y, ls.open);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

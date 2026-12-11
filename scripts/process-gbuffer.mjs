@@ -35,6 +35,10 @@
  *   --no-align          Disable automatic Edge-NCC quadrant alignment
  *   --size <px>         Optional target quadrant width (preserves aspect ratio)
  *   --hi-res-albedo <p> Optional original full-res RGB artwork; upscales & aligns G-Buffer to match
+ *   --depth-gamma <num> Monotonic depth decompression gamma (default: 1.0, e.g. 1.25-2.0)
+ *   --webp              Also output Web-optimized gbuffer_2x2.webp alongside gbuffer_2x2.png
+ *   --webp-quality <n>  WebP compression quality 1..100 (default: 92)
+ *   -h, --help          Show usage help and exit
  */
 
 import fs from 'node:fs/promises';
@@ -42,6 +46,27 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+const HELP_TEXT = `banana-relight-card — 2x2 G-Buffer Auto-Slicer, Pixel Aligner & Edge-Anti-Tear Smoother
+
+Usage:
+  node scripts/process-gbuffer.mjs <input_2x2.png> <out_dir> [options]
+
+Options:
+  --dilate <px>       Foreground depth cushion radius (0..32, default: 3)
+  --smooth <px>       Bilateral spatial radius (0..32, default: 5)
+  --bevel <px>        Extra smoothing radius on steep depth cliffs (0..32, default: 4)
+  --mask-boost <0..1> Foreground/background depth boost from mask (0..1, default: 0.14)
+  --detail <0..1>     Micro-relief normal fusion from albedo luminance (0..1, default: 0.12)
+  --max-shift <px>    Max alignment search shift in px at full res (1..128, default: 24)
+  --no-align          Disable automatic Edge-NCC quadrant alignment
+  --size <px>         Target quadrant width in pixels (preserves aspect ratio)
+  --hi-res-albedo <p> Original full-res RGB artwork; upscales & aligns G-Buffer to match
+  --depth-gamma <num> Monotonic depth decompression gamma (>0..5, default: 1.0)
+  --webp              Also write gbuffer_2x2.webp alongside gbuffer_2x2.png
+  --webp-quality <n>  WebP quality 1..100 (default: 92)
+  -h, --help          Show this help message and exit
+`;
 
 function parseArgs(argv) {
   const positional = [];
@@ -55,24 +80,57 @@ function parseArgs(argv) {
     align: true,
     size: 0,
     hiResAlbedo: '',
+    depthGamma: 1.0,
+    webp: false,
+    webpQuality: 92,
+  };
+
+  const readNum = (flag, idx, min, max) => {
+    if (idx >= argv.length) {
+      console.error(`Error: ${flag} requires a numeric value.`);
+      process.exit(1);
+    }
+    const val = Number(argv[idx]);
+    if (!Number.isFinite(val) || val < min || val > max) {
+      console.error(`Error: ${flag} must be a finite number in [${min}, ${max}], got "${argv[idx]}".`);
+      process.exit(1);
+    }
+    return val;
   };
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--no-align') opts.align = false;
-    else if (a === '--dilate') opts.dilate = Number(argv[++i]);
-    else if (a === '--smooth') opts.smooth = Number(argv[++i]);
-    else if (a === '--bevel') opts.bevel = Number(argv[++i]);
-    else if (a === '--mask-boost') opts.maskBoost = Number(argv[++i]);
-    else if (a === '--detail') opts.detail = Number(argv[++i]);
-    else if (a === '--max-shift') opts.maxShift = Number(argv[++i]);
-    else if (a === '--size') opts.size = Number(argv[++i]);
-    else if (a === '--hi-res-albedo') opts.hiResAlbedo = argv[++i];
-    else if (!a.startsWith('-')) positional.push(a);
+    if (a === '--help' || a === '-h') {
+      console.log(HELP_TEXT);
+      process.exit(0);
+    }
+    else if (a === '--no-align') opts.align = false;
+    else if (a === '--webp') opts.webp = true;
+    else if (a === '--dilate') opts.dilate = readNum(a, ++i, 0, 32);
+    else if (a === '--smooth') opts.smooth = readNum(a, ++i, 0, 32);
+    else if (a === '--bevel') opts.bevel = readNum(a, ++i, 0, 32);
+    else if (a === '--mask-boost') opts.maskBoost = readNum(a, ++i, 0, 1);
+    else if (a === '--detail') opts.detail = readNum(a, ++i, 0, 1);
+    else if (a === '--max-shift') opts.maxShift = readNum(a, ++i, 1, 128);
+    else if (a === '--size') opts.size = Math.round(readNum(a, ++i, 64, 4096));
+    else if (a === '--depth-gamma') opts.depthGamma = readNum(a, ++i, 0.1, 5.0);
+    else if (a === '--webp-quality') opts.webpQuality = Math.round(readNum(a, ++i, 1, 100));
+    else if (a === '--hi-res-albedo') {
+      if (i + 1 >= argv.length) {
+        console.error('Error: --hi-res-albedo requires a file path.');
+        process.exit(1);
+      }
+      opts.hiResAlbedo = argv[++i];
+    }
+    else if (a.startsWith('-')) {
+      console.error(`Error: Unknown option "${a}". Use --help for usage.`);
+      process.exit(1);
+    }
+    else positional.push(a);
   }
 
   if (positional.length < 2) {
-    console.error('Usage: node process-gbuffer.mjs <input_2x2.png> <out_dir> [--dilate 3] [--smooth 5] [--bevel 4]');
+    console.error('Usage: node process-gbuffer.mjs <input_2x2.png> <out_dir> [options] (use --help for details)');
     process.exit(1);
   }
   return { inputPath: positional[0], outDir: positional[1], opts };
@@ -751,6 +809,32 @@ async function run() {
   const cleanMask = cleanMaskField(rawMask, qW, qH);
   const smoothDepth = edgeAntiTearSmooth(rawDepth, cleanMask, qW, qH, scaledOpts);
 
+  if (Number.isFinite(opts.depthGamma) && opts.depthGamma > 0 && Math.abs(opts.depthGamma - 1.0) > 1e-4) {
+    for (let i = 0; i < smoothDepth.length; i++) {
+      smoothDepth[i] = clamp(Math.pow(clamp(smoothDepth[i], 0, 1), opts.depthGamma), 0, 1);
+    }
+  }
+
+  // Compute depth distribution metrics for calibration QC
+  const depthSample = [];
+  const sampleStride = Math.max(1, Math.floor(smoothDepth.length / 40000));
+  let clippedNear = 0;
+  let clippedFar = 0;
+  for (let i = 0; i < smoothDepth.length; i++) {
+    const v = smoothDepth[i];
+    if (v >= 0.99) clippedNear++;
+    if (v <= 0.01) clippedFar++;
+    if (i % sampleStride === 0) depthSample.push(v);
+  }
+  depthSample.sort((a, b) => a - b);
+  const depthStats = {
+    p05: Number((depthSample[Math.floor(depthSample.length * 0.05)] ?? 0).toFixed(3)),
+    p50: Number((depthSample[Math.floor(depthSample.length * 0.50)] ?? 0).toFixed(3)),
+    p95: Number((depthSample[Math.floor(depthSample.length * 0.95)] ?? 0).toFixed(3)),
+    clippedNearPct: Number(((clippedNear / smoothDepth.length) * 100).toFixed(2)),
+    clippedFarPct: Number(((clippedFar / smoothDepth.length) * 100).toFixed(2)),
+  };
+
   // Calibrate tangent-space normal map
   const normalCal = calibrateNormalMap(normalBuf, smoothDepth, albedoLuma, qW, qH, scaledOpts.detail);
 
@@ -778,7 +862,7 @@ async function run() {
       .png({ compressionLevel })
       .toFile(path.join(outDir, name));
 
-  await Promise.all([
+  const saveTasks = [
     savePng(albedoBuf, qW, qH, 'albedo.png'),
     savePng(depthRawRGBA, qW, qH, 'depth_raw.png'),
     savePng(depthSmoothRGBA, qW, qH, 'depth_smooth.png'),
@@ -786,7 +870,15 @@ async function run() {
     savePng(maskRGBA, qW, qH, 'mask.png'),
     savePng(calibrated2x2, qW * 2, qH * 2, 'gbuffer_2x2.png'),
     savePng(verifyRGBA, qW, qH, '_verify_alignment.png'),
-  ]);
+  ];
+  if (opts.webp) {
+    saveTasks.push(
+      sharp(calibrated2x2, { raw: { width: qW * 2, height: qH * 2, channels: 4 } })
+        .webp({ quality: opts.webpQuality })
+        .toFile(path.join(outDir, 'gbuffer_2x2.webp'))
+    );
+  }
+  await Promise.all(saveTasks);
 
   const report = {
     input: path.resolve(inputPath),
@@ -805,12 +897,14 @@ async function run() {
       corrX: Number(normalCal.corrX.toFixed(2)),
       corrY: Number(normalCal.corrY.toFixed(2)),
     },
+    depthStats,
     smoothingParams: {
       dilate: opts.dilate,
       smooth: opts.smooth,
       bevel: opts.bevel,
       maskBoost: opts.maskBoost,
       detail: opts.detail,
+      depthGamma: opts.depthGamma,
     },
   };
 
