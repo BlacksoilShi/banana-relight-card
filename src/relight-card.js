@@ -320,78 +320,334 @@ void main() {
 }
 `;
 
-// Embossed Collector Card Back SVG (Guilloché Astrolabe Crest · Gemini Nano Banana 3 Edition)
-const CARD_BACK_SVG = `
+// 4 Built-In Collector Card Backs (Zero-Dependency Procedural SVG + Dynamic Holo Glare)
+const CARD_BACKS = {
+  gemini: `
 <svg class="back-art" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <radialGradient id="bgRad" cx="50%" cy="46%" r="65%">
-      <stop offset="0%" stop-color="#172442"/>
+    <radialGradient id="gmBg" cx="50%" cy="47%" r="68%">
+      <stop offset="0%" stop-color="#172b5e"/>
+      <stop offset="46%" stop-color="#0b132b"/>
+      <stop offset="100%" stop-color="#040712"/>
+    </radialGradient>
+    <radialGradient id="gmGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.52"/>
+      <stop offset="42%" stop-color="#9b72cb" stop-opacity="0.24"/>
+      <stop offset="75%" stop-color="#d96570" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gmStar" x1="10%" y1="8%" x2="92%" y2="92%">
+      <stop offset="0%" stop-color="#a8e6ff"/>
+      <stop offset="22%" stop-color="#4796e3"/>
+      <stop offset="52%" stop-color="#9177c7"/>
+      <stop offset="78%" stop-color="#da6678"/>
+      <stop offset="100%" stop-color="#ffd599"/>
+    </linearGradient>
+    <linearGradient id="gmFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7cd4ff"/>
+      <stop offset="35%" stop-color="#6d83f2"/>
+      <stop offset="70%" stop-color="#c37ae0"/>
+      <stop offset="100%" stop-color="#ffd696"/>
+    </linearGradient>
+    <linearGradient id="gmOrbit" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5ec8ff" stop-opacity="0.1"/>
+      <stop offset="50%" stop-color="#b794ff" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#ff9ea8" stop-opacity="0.15"/>
+    </linearGradient>
+    <pattern id="gmDots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="0.85" fill="rgba(148,197,255,0.16)"/>
+      <path d="M0 10 H20 M10 0 V20" stroke="rgba(116,158,255,0.045)" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+
+  <rect width="400" height="600" fill="url(#gmBg)"/>
+  <rect width="400" height="600" fill="url(#gmDots)"/>
+
+  <!-- Subtle Radial Starburst Beams -->
+  <g transform="translate(200, 290)" stroke="url(#gmFrame)" opacity="0.16" stroke-width="1">
+    <line x1="0" y1="-210" x2="0" y2="210"/>
+    <line x1="-165" y1="0" x2="165" y2="0"/>
+    <line x1="-130" y1="-130" x2="130" y2="130"/>
+    <line x1="130" y1="-130" x2="-130" y2="130"/>
+  </g>
+
+  <!-- Double Sapphire-Prism Collector Frame -->
+  <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#gmFrame)" stroke-width="2.2" opacity="0.92"/>
+  <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#gmFrame)" stroke-width="0.9" opacity="0.48"/>
+
+  <!-- Four Corner Micro Gemini Sparkles -->
+  <g fill="url(#gmFrame)" opacity="0.9">
+    <path d="M44,34 C44.5,41 47,43.5 54,44 C47,44.5 44.5,47 44,54 C43.5,47 41,44.5 34,44 C41,43.5 43.5,41 44,34 Z"/>
+    <path d="M356,34 C356.5,41 359,43.5 366,44 C359,44.5 356.5,47 356,54 C355.5,47 353,44.5 346,44 C353,43.5 355.5,41 356,34 Z"/>
+    <path d="M44,546 C44.5,553 47,555.5 54,556 C47,556.5 44.5,559 44,566 C43.5,559 41,556.5 34,556 C41,555.5 43.5,553 44,546 Z"/>
+    <path d="M356,546 C356.5,553 359,555.5 366,556 C359,556.5 356.5,559 356,566 C355.5,559 353,556.5 346,556 C353,555.5 355.5,553 356,546 Z"/>
+  </g>
+
+  <!-- Central Gemini Medallion Crest -->
+  <g transform="translate(200, 290)">
+    <circle r="158" fill="url(#gmGlow)"/>
+
+    <!-- Precision Celestial Orbit Rings -->
+    <circle r="136" fill="none" stroke="url(#gmFrame)" stroke-width="1.0" opacity="0.34"/>
+    <circle r="122" fill="none" stroke="url(#gmFrame)" stroke-width="1.7" opacity="0.72"/>
+    <circle r="112" fill="none" stroke="#9acdff" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.58"/>
+    <ellipse rx="146" ry="54" transform="rotate(-28)" fill="none" stroke="url(#gmOrbit)" stroke-width="1.35"/>
+    <ellipse rx="146" ry="54" transform="rotate(28)" fill="none" stroke="url(#gmOrbit)" stroke-width="1.1" opacity="0.75"/>
+
+    <!-- Orbiting Constellation Nodes -->
+    <circle cx="-116" cy="-54" r="3.2" fill="#8ae2ff"/>
+    <circle cx="118" cy="52" r="2.8" fill="#ffb899"/>
+    <circle cx="0" cy="-122" r="3.5" fill="#e5f4ff"/>
+    <circle cx="0" cy="122" r="3.5" fill="#ffd99e"/>
+
+    <!-- Outer Halo Silhouette of Gemini Sparkle -->
+    <path d="M0,-106 C5,-36 36,-5 106,0 C36,5 5,36 0,106 C-5,36 -36,5 -106,0 C-36,-5 -5,-36 0,-106 Z"
+          fill="rgba(116,166,255,0.14)" stroke="url(#gmFrame)" stroke-width="1.2" opacity="0.78"/>
+
+    <!-- Signature Sculpted Gemini 4-Point Sparkle -->
+    <path d="M0,-90 C3,-29 29,-3 90,0 C29,3 3,29 0,90 C-3,29 -29,3 -90,0 C-29,-3 -3,-29 0,-90 Z"
+          fill="url(#gmStar)" stroke="rgba(255,255,255,0.72)" stroke-width="1.6"/>
+
+    <!-- Faceted Crystal Bevel Highlights inside the Gemini Star -->
+    <path d="M0,-90 C3,-29 29,-3 90,0 L0,0 Z" fill="rgba(255,255,255,0.22)"/>
+    <path d="M0,90 C-3,29 -29,3 -90,0 L0,0 Z" fill="rgba(8,14,38,0.24)"/>
+    <path d="M0,-50 C2,-16 16,-2 50,0 C16,2 2,16 0,50 C-2,16 -16,2 -50,0 C-16,-2 -2,-16 0,-50 Z"
+          fill="rgba(255,255,255,0.24)" stroke="rgba(255,255,255,0.55)" stroke-width="0.9"/>
+    <circle r="7" fill="#ffffff" opacity="0.95"/>
+
+    <!-- Companion Mini Gemini Sparkles (Duo Accent) -->
+    <g transform="translate(76, -74) scale(0.28)">
+      <path d="M0,-90 C3,-29 29,-3 90,0 C29,3 3,29 0,90 C-3,29 -29,3 -90,0 C-29,-3 -3,-29 0,-90 Z"
+            fill="#b8ecff" stroke="#ffffff" stroke-width="3"/>
+    </g>
+    <g transform="translate(-80, 72) scale(0.2)">
+      <path d="M0,-90 C3,-29 29,-3 90,0 C29,3 3,29 0,90 C-3,29 -29,3 -90,0 C-29,-3 -3,-29 0,-90 Z"
+            fill="#ffcaa8" stroke="#ffffff" stroke-width="3"/>
+    </g>
+  </g>
+
+  <!-- Collector Stamps -->
+  <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif">
+    <text x="200" y="76" font-size="11.5" font-weight="800" letter-spacing="4.4" fill="#dcedff">GEMINI NANO BANANA 3</text>
+    <text x="200" y="96" font-size="8.5" font-weight="600" letter-spacing="3.6" fill="#89b8ff" opacity="0.86">SINGLE-IMAGE 2×2 G-BUFFER</text>
+
+    <text x="200" y="494" font-size="11" font-weight="700" letter-spacing="5.2" fill="#f7deb0">BANANA RELIGHT CARD</text>
+    <text x="200" y="514" font-size="8.5" font-weight="600" letter-spacing="3.2" fill="#a8c2f0" opacity="0.78">POM 3D · GGX PBR · ZERO-DEP WEBGL</text>
+  </g>
+</svg>`,
+
+  astrolabe: `
+<svg class="back-art" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="asBg" cx="50%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#192440"/>
       <stop offset="55%" stop-color="#0b1122"/>
       <stop offset="100%" stop-color="#050710"/>
     </radialGradient>
-    <linearGradient id="goldStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="asGold" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fff0c2"/>
       <stop offset="30%" stop-color="#e3b659"/>
       <stop offset="65%" stop-color="#a87928"/>
       <stop offset="100%" stop-color="#ffe7a3"/>
     </linearGradient>
-    <linearGradient id="prismCore" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="asPrism" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#7cebff"/>
       <stop offset="50%" stop-color="#ffe39e"/>
       <stop offset="100%" stop-color="#c38bff"/>
     </linearGradient>
-    <pattern id="guilloche" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M0 12 Q6 0 12 12 T24 12 M0 24 Q6 12 12 24 T24 24" fill="none" stroke="rgba(227,182,89,0.09)" stroke-width="0.9"/>
+    <pattern id="asGuilloche" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 12 Q6 0 12 12 T24 12 M0 24 Q6 12 12 24 T24 24" fill="none" stroke="rgba(227,182,89,0.1)" stroke-width="0.9"/>
       <path d="M12 0 Q0 6 12 12 T12 24" fill="none" stroke="rgba(124,235,255,0.06)" stroke-width="0.7"/>
     </pattern>
   </defs>
-  <rect width="400" height="600" fill="url(#bgRad)"/>
-  <rect width="400" height="600" fill="url(#guilloche)"/>
-
-  <!-- Double Embossed Collector Frame -->
-  <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#goldStroke)" stroke-width="2.2" opacity="0.9"/>
-  <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#goldStroke)" stroke-width="0.9" stroke-dasharray="4 3" opacity="0.65"/>
-
-  <!-- Corner Filigree Ornaments -->
-  <g stroke="url(#goldStroke)" fill="none" stroke-width="1.5" opacity="0.88">
+  <rect width="400" height="600" fill="url(#asBg)"/>
+  <rect width="400" height="600" fill="url(#asGuilloche)"/>
+  <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#asGold)" stroke-width="2.2" opacity="0.9"/>
+  <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#asGold)" stroke-width="0.9" stroke-dasharray="4 3" opacity="0.65"/>
+  <g stroke="url(#asGold)" fill="none" stroke-width="1.5" opacity="0.88">
     <path d="M26 70 L26 36 Q26 26 36 26 L70 26 M34 56 L34 34 L56 34"/>
     <path d="M374 70 L374 36 Q374 26 364 26 L330 26 M366 56 L366 34 L344 34"/>
     <path d="M26 530 L26 564 Q26 574 36 574 L70 574 M34 544 L34 566 L56 566"/>
     <path d="M374 530 L374 564 Q374 574 364 574 L330 574 M366 544 L366 566 L344 566"/>
   </g>
-
-  <!-- Central Sacred Astrolabe Crest -->
   <g transform="translate(200, 290)">
-    <circle r="134" fill="none" stroke="url(#goldStroke)" stroke-width="1.2" opacity="0.4"/>
-    <circle r="122" fill="none" stroke="url(#goldStroke)" stroke-width="2.2" opacity="0.85"/>
-    <circle r="108" fill="none" stroke="url(#prismCore)" stroke-width="0.9" stroke-dasharray="2 5" opacity="0.7"/>
-    <circle r="86" fill="rgba(10,16,32,0.55)" stroke="url(#goldStroke)" stroke-width="1.6" opacity="0.9"/>
-
-    <!-- Radiating Compass Spokes -->
-    <g stroke="url(#goldStroke)" stroke-width="1.1" opacity="0.55">
+    <circle r="134" fill="none" stroke="url(#asGold)" stroke-width="1.2" opacity="0.4"/>
+    <circle r="122" fill="none" stroke="url(#asGold)" stroke-width="2.2" opacity="0.85"/>
+    <circle r="108" fill="none" stroke="url(#asPrism)" stroke-width="0.9" stroke-dasharray="2 5" opacity="0.72"/>
+    <circle r="86" fill="rgba(10,16,32,0.55)" stroke="url(#asGold)" stroke-width="1.6" opacity="0.9"/>
+    <g stroke="url(#asGold)" stroke-width="1.1" opacity="0.55">
       <line x1="0" y1="-134" x2="0" y2="134"/>
       <line x1="-134" y1="0" x2="134" y2="0"/>
       <line x1="-94" y1="-94" x2="94" y2="94"/>
       <line x1="94" y1="-94" x2="-94" y2="94"/>
     </g>
-
-    <!-- 8-Pointed Prism Star -->
-    <polygon points="0,-102 18,-22 102,0 18,22 0,102 -18,22 -102,0 -18,-22" fill="rgba(227,182,89,0.12)" stroke="url(#goldStroke)" stroke-width="1.8"/>
-    <polygon points="0,-68 48,0 0,68 -48,0" fill="rgba(124,235,255,0.10)" stroke="url(#prismCore)" stroke-width="1.6"/>
-    <polygon points="0,-38 26,0 0,38 -26,0" fill="url(#prismCore)" opacity="0.85"/>
+    <polygon points="0,-102 18,-22 102,0 18,22 0,102 -18,22 -102,0 -18,-22" fill="rgba(227,182,89,0.14)" stroke="url(#asGold)" stroke-width="1.8"/>
+    <polygon points="0,-68 48,0 0,68 -48,0" fill="rgba(124,235,255,0.10)" stroke="url(#asPrism)" stroke-width="1.6"/>
+    <polygon points="0,-38 26,0 0,38 -26,0" fill="url(#asPrism)" opacity="0.88"/>
     <polygon points="0,-24 16,0 0,24 -16,0" fill="#091022"/>
     <circle r="6" fill="#fff4cf"/>
   </g>
-
-  <!-- Top & Bottom Typography Stamps -->
   <g fill="#f7d78a" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif">
     <text x="200" y="76" font-size="11" font-weight="700" letter-spacing="5.5" opacity="0.95">G-BUFFER RELIGHT</text>
     <text x="200" y="96" font-size="8.5" font-weight="600" letter-spacing="3.5" opacity="0.74">POM 3D · GGX PBR · HOLO FOIL</text>
-
     <text x="200" y="492" font-size="11.5" font-weight="700" letter-spacing="4.2" opacity="0.98">GEMINI NANO BANANA 3</text>
     <text x="200" y="514" font-size="8.5" font-weight="600" letter-spacing="3.2" opacity="0.76">COLLECTOR EDITION · ZERO-DEP WEBGL</text>
   </g>
-</svg>`;
+</svg>`,
+
+  cyber: `
+<svg class="back-art" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="cyBg" cx="50%" cy="48%" r="70%">
+      <stop offset="0%" stop-color="#0d2938"/>
+      <stop offset="52%" stop-color="#07111c"/>
+      <stop offset="100%" stop-color="#03060c"/>
+    </radialGradient>
+    <linearGradient id="cyNeon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ef2e8"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <pattern id="cyHex" width="28" height="48.5" patternUnits="userSpaceOnUse">
+      <path d="M14 0 L28 8.08 L28 24.25 L14 32.33 L0 24.25 L0 8.08 Z M14 32.33 L14 48.5" fill="none" stroke="rgba(78,242,232,0.085)" stroke-width="0.8"/>
+    </pattern>
+  </defs>
+  <rect width="400" height="600" fill="url(#cyBg)"/>
+  <rect width="400" height="600" fill="url(#cyHex)"/>
+
+  <!-- Precision Tech Chamfer Border -->
+  <path d="M36 16 H364 L384 36 V564 L364 584 H36 L16 564 V36 Z" fill="none" stroke="url(#cyNeon)" stroke-width="2" opacity="0.88"/>
+  <path d="M44 26 H356 L374 44 V556 L356 574 H44 L26 556 V44 Z" fill="none" stroke="rgba(78,242,232,0.35)" stroke-width="1"/>
+
+  <!-- Corner HUD Reticles -->
+  <g stroke="#4ef2e8" stroke-width="2" fill="none" opacity="0.9">
+    <path d="M34 62 V38 L44 34 H68"/>
+    <path d="M366 62 V38 L356 34 H332"/>
+    <path d="M34 538 V562 L44 566 H68"/>
+    <path d="M366 538 V562 L356 566 H332"/>
+  </g>
+
+  <!-- Circuit Traces -->
+  <g stroke="url(#cyNeon)" stroke-width="1.1" fill="none" opacity="0.45">
+    <path d="M200 108 V162 M200 418 V474"/>
+    <path d="M126 130 H156 L172 150 M274 130 H244 L228 150"/>
+    <path d="M126 452 H156 L172 432 M274 452 H244 L228 432"/>
+    <circle cx="126" cy="130" r="2.5" fill="#4ef2e8"/>
+    <circle cx="274" cy="130" r="2.5" fill="#c084fc"/>
+    <circle cx="126" cy="452" r="2.5" fill="#4ef2e8"/>
+    <circle cx="274" cy="452" r="2.5" fill="#c084fc"/>
+  </g>
+
+  <!-- Central Isometric 3D Prism Cube Emblem -->
+  <g transform="translate(200, 290)">
+    <polygon points="0,-124 107,-62 107,62 0,124 -107,62 -107,-62" fill="rgba(8,22,36,0.65)" stroke="url(#cyNeon)" stroke-width="1.8"/>
+    <polygon points="0,-104 90,-52 90,52 0,104 -90,52 -90,-52" fill="none" stroke="rgba(78,242,232,0.4)" stroke-width="1" stroke-dasharray="5 4"/>
+
+    <!-- Outer Isometric Cube -->
+    <polygon points="0,-78 68,-39 0,0 -68,-39" fill="rgba(78,242,232,0.18)" stroke="#67f5ec" stroke-width="1.6"/>
+    <polygon points="-68,-39 0,0 0,78 -68,39" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.6"/>
+    <polygon points="68,-39 0,0 0,78 68,39" fill="rgba(192,132,252,0.18)" stroke="#c084fc" stroke-width="1.6"/>
+
+    <!-- Inner Glowing Core Cube -->
+    <polygon points="0,-36 31,-18 0,0 -31,-18" fill="rgba(255,255,255,0.42)"/>
+    <polygon points="-31,-18 0,0 0,36 -31,18" fill="rgba(78,242,232,0.34)"/>
+    <polygon points="31,-18 0,0 0,36 31,18" fill="rgba(192,132,252,0.38)"/>
+    <circle r="4.5" fill="#ffffff"/>
+  </g>
+
+  <!-- Technical Telemetry Stamps -->
+  <g text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <text x="200" y="72" font-size="11" font-weight="700" letter-spacing="4" fill="#6ff7ef">G-BUFFER // PRISM MATRIX</text>
+    <text x="200" y="92" font-size="8.5" letter-spacing="2.6" fill="#7ec8f8" opacity="0.8">POM-32+6 · GGX-BRDF · 2×2 ATLAS</text>
+    <text x="200" y="502" font-size="11.5" font-weight="700" letter-spacing="3.5" fill="#e2f8ff">GEMINI NANO BANANA 3</text>
+    <text x="200" y="522" font-size="8.5" letter-spacing="2.8" fill="#c79dff" opacity="0.85">WEBGL SHADER · ZERO DEPENDENCIES</text>
+  </g>
+</svg>`,
+
+  sakura: `
+<svg class="back-art" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="skBg" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#4e1022"/>
+      <stop offset="52%" stop-color="#220710"/>
+      <stop offset="100%" stop-color="#0d0307"/>
+    </radialGradient>
+    <linearGradient id="skGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff3cc"/>
+      <stop offset="35%" stop-color="#f0be63"/>
+      <stop offset="70%" stop-color="#b87d2a"/>
+      <stop offset="100%" stop-color="#ffe7a8"/>
+    </linearGradient>
+    <linearGradient id="skPetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe2ea"/>
+      <stop offset="55%" stop-color="#ff9eb8"/>
+      <stop offset="100%" stop-color="#e35b7c"/>
+    </linearGradient>
+    <!-- Traditional Japanese Seigaiha (青海波) Gold Wave Pattern -->
+    <pattern id="skWaves" width="40" height="20" patternUnits="userSpaceOnUse">
+      <path d="M0 20 A20 20 0 0 1 40 20 M6 20 A14 14 0 0 1 34 20 M12 20 A8 8 0 0 1 28 20" fill="none" stroke="rgba(240,190,99,0.14)" stroke-width="0.9"/>
+      <path d="M-20 10 A20 20 0 0 1 20 10 M20 10 A20 20 0 0 1 60 10" fill="none" stroke="rgba(240,190,99,0.10)" stroke-width="0.9"/>
+    </pattern>
+  </defs>
+  <rect width="400" height="600" fill="url(#skBg)"/>
+  <rect width="400" height="600" fill="url(#skWaves)"/>
+
+  <!-- Double Imperial Gold Lacquer Frame -->
+  <rect x="16" y="16" width="368" height="568" rx="18" fill="none" stroke="url(#skGold)" stroke-width="2.4" opacity="0.92"/>
+  <rect x="26" y="26" width="348" height="548" rx="13" fill="none" stroke="url(#skGold)" stroke-width="1" opacity="0.65"/>
+
+  <!-- Traditional Cloud/Corner Brackets -->
+  <g stroke="url(#skGold)" fill="none" stroke-width="1.6" opacity="0.9">
+    <path d="M32 68 V36 Q32 32 36 32 H68 M40 54 V40 H54"/>
+    <path d="M368 68 V36 Q368 32 364 32 H332 M360 54 V40 H346"/>
+    <path d="M32 532 V564 Q32 568 36 568 H68 M40 546 V560 H54"/>
+    <path d="M368 532 V564 Q368 568 364 568 H332 M360 546 V560 H346"/>
+  </g>
+
+  <!-- Central Imperial Sunburst & Sakura Crest -->
+  <g transform="translate(200, 290)">
+    <circle r="130" fill="none" stroke="url(#skGold)" stroke-width="1.1" opacity="0.45"/>
+    <circle r="118" fill="rgba(24,4,10,0.52)" stroke="url(#skGold)" stroke-width="2.2" opacity="0.92"/>
+    <circle r="106" fill="none" stroke="url(#skGold)" stroke-width="0.9" stroke-dasharray="3 4" opacity="0.72"/>
+
+    <!-- 5-Petal Sculpted Sakura Emblem -->
+    <g fill="url(#skPetal)" stroke="url(#skGold)" stroke-width="1.5" opacity="0.92">
+      <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z"/>
+      <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(72)"/>
+      <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(144)"/>
+      <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(216)"/>
+      <path d="M0,-12 C-18,-28 -26,-62 -8,-84 L0,-72 L8,-84 C26,-62 18,-28 0,-12 Z" transform="rotate(288)"/>
+    </g>
+
+    <!-- Golden Stamen Core -->
+    <circle r="20" fill="#230710" stroke="url(#skGold)" stroke-width="2"/>
+    <circle r="8" fill="url(#skGold)"/>
+    <g fill="#ffe8b0">
+      <circle cx="0" cy="-28" r="2.2"/><circle cx="27" cy="-9" r="2.2"/>
+      <circle cx="16" cy="23" r="2.2"/><circle cx="-16" cy="23" r="2.2"/>
+      <circle cx="-27" cy="-9" r="2.2"/>
+    </g>
+  </g>
+
+  <!-- Floating Gold-Edged Petals -->
+  <g fill="url(#skPetal)" opacity="0.62">
+    <ellipse cx="96" cy="148" rx="9" ry="4.5" transform="rotate(-32 96 148)"/>
+    <ellipse cx="312" cy="176" rx="8" ry="4" transform="rotate(28 312 176)"/>
+    <ellipse cx="88" cy="418" rx="8.5" ry="4" transform="rotate(42 88 418)"/>
+    <ellipse cx="308" cy="436" rx="9" ry="4.5" transform="rotate(-24 308 436)"/>
+  </g>
+
+  <!-- Imperial Gold Stamps -->
+  <g fill="#fce2a6" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif">
+    <text x="200" y="76" font-size="11" font-weight="700" letter-spacing="5.5" opacity="0.95">IMPERIAL FOIL EDITION</text>
+    <text x="200" y="96" font-size="8.5" font-weight="600" letter-spacing="3.5" fill="#ffb8c8" opacity="0.82">SEIGAIHA GOLD · HOLO RELIGHT</text>
+    <text x="200" y="494" font-size="11.5" font-weight="700" letter-spacing="4.2" opacity="0.98">GEMINI NANO BANANA 3</text>
+    <text x="200" y="514" font-size="8.5" font-weight="600" letter-spacing="3.2" fill="#f2c48d" opacity="0.78">COLLECTOR SERIES · ZERO-DEP WEBGL</text>
+  </g>
+</svg>`,
+};
+
+const BACK_STYLE_KEYS = Object.keys(CARD_BACKS);
 
 const FOIL_MAP = { prism: 0, cosmos: 1, gold: 2, pbr: 3 };
 const DEBUG_MAP = { final: 0, albedo: 1, depth: 2, normal: 3, mask: 4, quad: 5, clay: 6 };
@@ -476,7 +732,7 @@ function browserAntiTearProcess(img) {
 
 export class RelightCardElement extends HTMLElement {
   static observedAttributes = [
-    'src', 'back-src', 'depth', 'normal-scale', 'light-intensity', 'light-color', 'rim-color',
+    'src', 'back-src', 'back-style', 'depth', 'normal-scale', 'light-intensity', 'light-color', 'rim-color',
     'ambient', 'metallic', 'shadow', 'foil', 'foil-mode', 'tilt-max', 'spin-mode',
     'reveal', 'debug-mode', 'auto-smooth', 'auto-float', 'gyro', 'interactive'
   ];
@@ -560,6 +816,10 @@ export class RelightCardElement extends HTMLElement {
           mix-blend-mode: screen;
           opacity: 0.78;
         }
+        .back-art-slot {
+          position: absolute;
+          inset: 0;
+        }
         .back-art, .back-custom-img {
           position: absolute;
           inset: 0;
@@ -580,12 +840,22 @@ export class RelightCardElement extends HTMLElement {
           background:
             linear-gradient(
               var(--bangle),
-              transparent 12%,
-              rgba(105, 232, 255, 0.24) 30%,
-              rgba(255, 214, 118, 0.34) 46%,
-              rgba(202, 132, 255, 0.26) 62%,
-              transparent 82%
+              transparent 10%,
+              rgba(86, 178, 255, 0.28) 28%,
+              rgba(164, 122, 255, 0.34) 46%,
+              rgba(255, 148, 168, 0.26) 62%,
+              rgba(255, 222, 134, 0.22) 76%,
+              transparent 88%
             );
+        }
+        .face-back[data-back="astrolabe"] .back-holo {
+          background: linear-gradient(var(--bangle), transparent 12%, rgba(105, 232, 255, 0.22) 30%, rgba(255, 214, 118, 0.36) 48%, rgba(202, 132, 255, 0.24) 64%, transparent 84%);
+        }
+        .face-back[data-back="cyber"] .back-holo {
+          background: linear-gradient(var(--bangle), transparent 10%, rgba(78, 242, 232, 0.34) 32%, rgba(56, 189, 248, 0.32) 50%, rgba(192, 132, 252, 0.32) 68%, transparent 86%);
+        }
+        .face-back[data-back="sakura"] .back-holo {
+          background: linear-gradient(var(--bangle), transparent 12%, rgba(255, 166, 194, 0.28) 32%, rgba(255, 216, 128, 0.38) 50%, rgba(255, 118, 146, 0.24) 68%, transparent 86%);
         }
         .back-glare {
           position: absolute;
@@ -594,10 +864,13 @@ export class RelightCardElement extends HTMLElement {
           mix-blend-mode: screen;
           background: radial-gradient(
             circle at var(--bx) var(--by),
-            rgba(255, 245, 214, 0.42) 0%,
-            rgba(120, 220, 255, 0.16) 28%,
+            rgba(240, 248, 255, 0.44) 0%,
+            rgba(116, 192, 255, 0.18) 28%,
             transparent 62%
           );
+        }
+        .face-back[data-back="sakura"] .back-glare {
+          background: radial-gradient(circle at var(--bx) var(--by), rgba(255, 236, 196, 0.44) 0%, rgba(255, 140, 174, 0.18) 28%, transparent 62%);
         }
       </style>
       <div class="slab" part="slab">
@@ -612,8 +885,8 @@ export class RelightCardElement extends HTMLElement {
           <div class="rim-sheen"></div>
         </div>
 
-        <div class="face face-back" part="back">
-          ${CARD_BACK_SVG}
+        <div class="face face-back" part="back" data-back="gemini">
+          <div class="back-art-slot">${CARD_BACKS.gemini}</div>
           <img class="back-custom-img" alt="Card Back" hidden />
           <div class="back-holo"></div>
           <div class="back-glare"></div>
@@ -625,11 +898,12 @@ export class RelightCardElement extends HTMLElement {
     this._slab = this.shadowRoot.querySelector('.slab');
     this._edgeMid = this.shadowRoot.querySelector('.edge-s3');
     this._faceBack = this.shadowRoot.querySelector('.face-back');
-    this._backArtSvg = this.shadowRoot.querySelector('.back-art');
+    this._backArtSlot = this.shadowRoot.querySelector('.back-art-slot');
     this._backCustomImg = this.shadowRoot.querySelector('.back-custom-img');
     this._canvas = this.shadowRoot.querySelector('canvas');
 
     this._state = {
+      backStyle: 'gemini',
       depth: 0.068,
       normalScale: 1.28,
       lightPower: 1.38,
@@ -720,11 +994,14 @@ export class RelightCardElement extends HTMLElement {
         if (val) {
           this._backCustomImg.src = val;
           this._backCustomImg.hidden = false;
-          this._backArtSvg.style.display = 'none';
+          this._backArtSlot.style.display = 'none';
         } else {
           this._backCustomImg.hidden = true;
-          this._backArtSvg.style.display = '';
+          this._backArtSlot.style.display = '';
         }
+        break;
+      case 'back-style':
+        this.setBackStyle(val || 'gemini');
         break;
       case 'depth': s.depth = num(0.068); break;
       case 'normal-scale': s.normalScale = num(1.28); break;
@@ -760,6 +1037,7 @@ export class RelightCardElement extends HTMLElement {
   // Public imperative API
   setParams(patch) {
     const s = this._state;
+    if ('backStyle' in patch) this.setBackStyle(patch.backStyle);
     if ('depth' in patch) s.depth = Number(patch.depth);
     if ('normalScale' in patch) s.normalScale = Number(patch.normalScale);
     if ('lightPower' in patch) s.lightPower = Number(patch.lightPower);
@@ -784,6 +1062,44 @@ export class RelightCardElement extends HTMLElement {
     this._orbit.basePitch = Math.max(-58, Math.min(58, pitchDeg));
     this._orbit.velYaw = 0;
     this._orbit.velPitch = 0;
+  }
+
+  /** Switch between built-in collector card back presets: 'gemini' | 'astrolabe' | 'cyber' | 'sakura'. */
+  setBackStyle(style) {
+    const key = style && style in CARD_BACKS ? style : 'gemini';
+    this._state.backStyle = key;
+    this._faceBack.dataset.back = key;
+    this._backArtSlot.innerHTML = CARD_BACKS[key];
+    if (!this.getAttribute('back-src')) {
+      this._backCustomImg.hidden = true;
+      this._backArtSlot.style.display = '';
+    }
+    return key;
+  }
+
+  /** Cycle to the next built-in collector card back style. */
+  cycleBackStyle() {
+    const idx = BACK_STYLE_KEYS.indexOf(this._state.backStyle);
+    return this.setBackStyle(BACK_STYLE_KEYS[(idx + 1) % BACK_STYLE_KEYS.length]);
+  }
+
+  /** Flip smoothly to show the collector card back (180°). */
+  showBack() {
+    const mod = (((this._orbit.baseYaw % 360) + 540) % 360) - 180;
+    if (Math.abs(mod) <= 90) {
+      const baseTurn = Math.round(this._orbit.baseYaw / 360) * 360;
+      this._orbit.baseYaw = baseTurn + 180;
+      this._orbit.basePitch = 0;
+      this._orbit.velYaw = 0;
+    }
+  }
+
+  /** Flip smoothly back to show the front face (0°). */
+  showFront() {
+    const baseTurn = Math.round(this._orbit.baseYaw / 360) * 360;
+    this._orbit.baseYaw = baseTurn;
+    this._orbit.basePitch = 0;
+    this._orbit.velYaw = 0;
   }
 
   /** Flip smoothly between front face (0°) and collector card back (180°). */

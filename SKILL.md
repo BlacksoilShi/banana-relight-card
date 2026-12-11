@@ -85,6 +85,7 @@ Include [relight-card.js](./src/relight-card.js) directly in any page (no Three.
   shadow="0.58"
   foil="0.88"
   foil-mode="prism"
+  back-style="gemini"
   tilt-max="28"
   gyro
   style="width: 380px;"
@@ -92,7 +93,7 @@ Include [relight-card.js](./src/relight-card.js) directly in any page (no Three.
 ```
 
 > **Quick-Drop Browser Mode**: If you load an unprocessed raw Gemini Nano Banana 3 2×2 sheet directly in the browser without running the Node CLI, add the `auto-smooth` attribute (`<relight-card src="./raw_2x2.png" auto-smooth>`) to run fast client-side Canvas2D anti-tear depth beveling before WebGL upload.
-> **360° Flip & Card Back**: Drag horizontally to orbit 360° around the metallic-edged slab (double-click to reset), call `card.flip()` to flip smoothly to the embossed holographic card back, set `spin-mode="turntable"` for continuous 360° rotation, or supply `back-src="./custom-back.png"` for a custom back illustration.
+> **360° Flip & Collector Card Backs**: Drag horizontally to orbit 360° around the metallic-edged slab (double-click to reset), choose among 4 built-in holographic collector card backs via `back-style="gemini | astrolabe | cyber | sakura"` (or call `card.setBackStyle(...)` / `card.cycleBackStyle()`), call `card.flip()` / `card.showBack()`, set `spin-mode="turntable"`, or pass `back-src="./custom-back.png"` for custom back art.
 
 Consult [shader-params.md](./references/shader-params.md) for the complete uniform/attribute parameter reference and collector-finish presets (`prism`, `cosmos`, `gold`, `pbr`).
 

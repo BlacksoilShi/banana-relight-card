@@ -21,7 +21,8 @@ Reference documentation for the ~200-line zero-dependency WebGL 1.0 fragment sha
 | `foil-mode` | `uFoilMode` | `int` | `prism` (`0`) | `prism` / `cosmos` / `gold` / `pbr` | `0`: Rainbow prism diffraction + edge catch; `1`: 2-layer parallax cosmos starlight glitter; `2`: Guilloché etched liquid gold; `3`: Pure PBR studio |
 | `tilt-max` | *(CSS 3D)* | `float` | `28` | `10 – 45` (deg) | Maximum hover CSS `rotateX`/`rotateY` tilt angle; dragging orbits freely across full `360°` yaw & `±58°` pitch |
 | `spin-mode` | *(JS orbit)* | `string` | `none` | `none` / `float` / `turntable` | `turntable` spins the slab continuously 360° showing front, metallic edge & holographic back; `float` gently sways |
-| `back-src` | *(DOM back face)* | `string` | Built-in SVG crest | Any image URL | Optional custom card back artwork (defaults to built-in embossed guilloché holographic crest) |
+| `back-style` | *(DOM back face)* | `string` | `gemini` | `gemini` / `astrolabe` / `cyber` / `sakura` | Switches built-in embossed holographic card back (`gemini` 4-point Gemini sparkle crest, `astrolabe` gilded compass, `cyber` prism matrix, `sakura` imperial gold Seigaiha) |
+| `back-src` | *(DOM back face)* | `string` | Built-in SVG crest | Any image URL | Optional custom card back artwork (overrides `back-style`) |
 | `reveal` | `uReveal` | `float` | `1.0` | `0.0 – 1.0` | Morphs seamlessly between flat dead 2D card (`0.0`) and awakened 3D relit holo card (`1.0`). Animated automatically by `playAwakenReveal()` |
 | `debug-mode` | `uDebugMode` | `int` | `final` (`0`) | `final` / `albedo` / `depth` / `normal` / `mask` / `quad` / `clay` | Built-in G-Buffer X-Ray & `clay` sculpted silver relight verification view |
 | `auto-smooth` | *(CPU pre-pass)* | `bool` | `false` | Attribute flag | Enables fast browser-side Canvas2D anti-tear depth beveling on Q2 when loading raw uncalibrated 2×2 sheets |

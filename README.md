@@ -28,7 +28,7 @@ Traditionally, relighting a 2D trading card with true 3D depth required chaining
    - **Parallax Occlusion Mapping (POM)**: 32-step raymarch + 6-step binary refinement + mid-depth zero-plane pivot + border taper guard
    - **Physical Relighting**: Cook-Torrance GGX metallic specular + 8-step heightfield soft relief self-shadowing + Fresnel rim + ACES filmic contrast
    - **4 Collector Holographic Finishes**: `prism` (Rainbow Diffraction), `cosmos` (Parallax Starlight Glitter), `gold` (Etched Liquid Gold), `pbr` (Pure Physical Studio)
-   - **Full 360° Slab & Card Back**: Drag-to-orbit `360°` yaw & `±58°` pitch, wide hover tilt, metallic layered slab edge thickness, embossed holographic collector card back (`back-src` customizable), mobile gyroscope (`gyro`), and scripted 2D→3D awakening wave (`playAwakenReveal()`).
+   - **Full 360° Slab & 4 Collector Card Backs**: Drag-to-orbit `360°` yaw & `±58°` pitch, wide hover tilt, metallic layered slab edge thickness, 4 switchable embossed holographic card backs (`back-style="gemini | astrolabe | cyber | sakura"`, plus `back-src` custom image support), mobile gyroscope (`gyro`), and scripted 2D→3D awakening wave (`playAwakenReveal()`).
 
 ---
 

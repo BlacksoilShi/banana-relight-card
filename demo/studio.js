@@ -138,6 +138,7 @@ let activeCard = CARDS[0];
 let customDataUrl = null;
 let currentState = {
   ...CARDS[0].defaults,
+  backStyle: 'gemini',
   tiltMax: 28,
   reveal: 1.0,
   debugMode: 'final',
@@ -177,6 +178,7 @@ function syncUIAndCard() {
     shadowStr: currentState.shadowStr,
     foil: currentState.foil,
     foilMode: currentState.foilMode,
+    backStyle: currentState.backStyle,
     lightColor: currentState.lightColor,
     rimColor: currentState.rimColor,
     tiltMax: currentState.tiltMax,
@@ -192,6 +194,9 @@ function syncUIAndCard() {
 
   document.querySelectorAll('#foilGrid .foil-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.foil === currentState.foilMode);
+  });
+  document.querySelectorAll('#backGrid .back-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.back === currentState.backStyle);
   });
   document.querySelectorAll('#debugGroup .dock-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.debug === currentState.debugMode);
@@ -278,26 +283,58 @@ gbufThumbWrap.addEventListener('click', () => {
   syncUIAndCard();
 });
 
-// Spin & Flip Controls (Flip Back / 360° Turntable / Float)
+// Spin & Flip Controls (Flip Back / 360° Turntable / Float / Card Back Style Switcher)
 const flipBackBtn = document.getElementById('flipBackBtn');
-flipBackBtn.addEventListener('click', () => {
+const quickFlipLink = document.getElementById('quickFlipLink');
+
+function syncFlipButtons(showingBack) {
+  flipBackBtn.classList.toggle('active', showingBack);
+  flipBackBtn.textContent = showingBack ? '翻回正面' : '翻转卡背';
+  if (quickFlipLink) quickFlipLink.textContent = showingBack ? '翻回正面' : '翻转看卡背';
+}
+
+function toggleFlipBack() {
   cardEl.stopAwakenReveal();
   currentState.spinMode = 'none';
   if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad') {
     currentState.debugMode = 'final';
   }
   const showingBack = cardEl.flip();
-  flipBackBtn.classList.toggle('active', showingBack);
-  flipBackBtn.textContent = showingBack ? '翻回正面' : '翻转卡背';
+  syncFlipButtons(showingBack);
   syncUIAndCard();
+}
+
+flipBackBtn.addEventListener('click', toggleFlipBack);
+quickFlipLink?.addEventListener('click', toggleFlipBack);
+
+// Card Back Style Selector — switches style and smoothly flips to back for instant preview!
+const BACK_LABELS = {
+  gemini: 'Gemini 星芒卡背',
+  astrolabe: '鎏金星盘卡背',
+  cyber: '赛博棱镜卡背',
+  sakura: '绯金和纹卡背',
+};
+document.querySelectorAll('#backGrid .back-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    cardEl.stopAwakenReveal();
+    currentState.spinMode = 'none';
+    if (currentState.debugMode === 'albedo' || currentState.debugMode === 'quad') {
+      currentState.debugMode = 'final';
+    }
+    currentState.backStyle = btn.dataset.back;
+    cardEl.setBackStyle(currentState.backStyle);
+    cardEl.showBack();
+    syncFlipButtons(true);
+    syncUIAndCard();
+    showToast(`已切换：${BACK_LABELS[currentState.backStyle] || currentState.backStyle}`);
+  });
 });
 
 document.getElementById('turntableBtn').addEventListener('click', () => {
   cardEl.stopAwakenReveal();
   currentState.spinMode = currentState.spinMode === 'turntable' ? 'none' : 'turntable';
   if (currentState.spinMode === 'turntable') {
-    flipBackBtn.classList.remove('active');
-    flipBackBtn.textContent = '翻转卡背';
+    syncFlipButtons(false);
   }
   syncUIAndCard();
 });
@@ -309,8 +346,7 @@ document.getElementById('autoFloatBtn').addEventListener('click', () => {
 });
 
 cardEl.addEventListener('viewreset', () => {
-  flipBackBtn.classList.remove('active');
-  flipBackBtn.textContent = '翻转卡背';
+  syncFlipButtons(false);
   showToast('已复原正面视角');
 });
 
@@ -411,10 +447,9 @@ document.getElementById('gyroBtn').addEventListener('click', async () => {
 
 // Reset button
 document.getElementById('resetBtn').addEventListener('click', () => {
-  currentState = { ...currentState, ...activeCard.defaults, tiltMax: 28, reveal: 1.0, debugMode: 'final', spinMode: 'none' };
+  currentState = { ...currentState, ...activeCard.defaults, backStyle: 'gemini', tiltMax: 28, reveal: 1.0, debugMode: 'final', spinMode: 'none' };
   cardEl.resetView();
-  flipBackBtn.classList.remove('active');
-  flipBackBtn.textContent = '翻转卡背';
+  syncFlipButtons(false);
   setLightMode('follow');
   syncUIAndCard();
   showToast('已恢复默认视角与打光参数');
@@ -520,6 +555,7 @@ function buildSnippet(srcUrl) {
   shadow="${currentState.shadowStr.toFixed(2)}"
   foil="${currentState.foil.toFixed(2)}"
   foil-mode="${currentState.foilMode}"
+  back-style="${currentState.backStyle}"
   tilt-max="${Math.round(currentState.tiltMax)}"
   gyro
   style="width: 360px;"
@@ -613,12 +649,14 @@ document.getElementById('downloadStandaloneBtn').addEventListener('click', async
       shadow="${currentState.shadowStr.toFixed(2)}"
       foil="${currentState.foil.toFixed(2)}"
       foil-mode="${currentState.foilMode}"
+      back-style="${currentState.backStyle}"
       tilt-max="${Math.round(currentState.tiltMax)}"
       gyro
     ></relight-card>
     <div class="bar">
       <button onclick="document.getElementById('card').playAwakenReveal()">✦ 重播 2D→3D 觉醒</button>
       <button onclick="document.getElementById('card').flip()">↻ 翻转卡背</button>
+      <button onclick="const c=document.getElementById('card'); c.cycleBackStyle(); c.showBack();">❖ 切换卡背</button>
       <button onclick="const c=document.getElementById('card'); c.setParams({spinMode: c.getAttribute('data-spin')==='1'?'none':'turntable'}); c.setAttribute('data-spin', c.getAttribute('data-spin')==='1'?'0':'1');">360° 自转</button>
       <button onclick="document.getElementById('card').requestGyro()">📱 陀螺仪</button>
     </div>
