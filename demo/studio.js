@@ -221,9 +221,9 @@ const I18N = {
     lOrbit: '周回',
     lManual: '手動',
     swIce: '聖輝アイス',
-    swLava: '溶岩ゴールド',
-    swNeon: 'ネオン星穹',
-    swStudio: 'スタジオ白',
+    swLava: '溶岩金',
+    swNeon: 'ネオン紫',
+    swStudio: '純白棚撮',
     secFoil: 'ホログラム加工仕上げ',
     foilPrism: 'プリズム',
     foilCosmos: 'コスモス',
@@ -288,7 +288,7 @@ const CARDS = [
   {
     id: 'draco',
     name: { zh: '炽羽苍龙', en: 'Eclipse Draco', ja: '熾羽蒼龍' },
-    tag: { zh: 'Gemini Nano Banana 3', en: 'Gemini Nano Banana 3', ja: 'Gemini Nano Banana 3' },
+    tag: { zh: '原生 2×2', en: 'Native 2×2', ja: '純正 2×2' },
     originBadge: {
       zh: 'Gemini Nano Banana 3 原生 2×2',
       en: 'Gemini Nano Banana 3 Native 2×2',
